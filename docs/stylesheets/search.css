@@ -1,0 +1,64 @@
+/* The docs' search (javascripts/search.js): DESIGN.md, Docs search. */
+
+.search-open {
+  display: flex; align-items: center; gap: var(--space-sm); width: 234px; height: 38px;
+  padding: 0 var(--space-md); cursor: pointer;
+  background: var(--surface); color: var(--ink-muted); font: var(--text-body);
+  border: var(--outline) solid var(--on-aisle); border-radius: var(--radius-sm);
+}
+.search-open svg { width: 22px; height: 22px; fill: var(--ink); }
+.no-js .search-open { display: none; }
+
+.search {
+  box-sizing: border-box; width: min(720px, calc(100vw - 2 * var(--space-lg))); max-height: 80vh;
+  margin: 8vh auto auto; padding: 0; overflow: hidden;
+  background: var(--ground); color: var(--ink); font: var(--text-body);
+  border: var(--outline) solid var(--ink); border-radius: 0;
+}
+.search[open] { display: flex; flex-direction: column; }
+.search::backdrop { background: rgb(20 20 20 / 60%); }
+
+/* 9px around what has focus: the ring is 7px wide */
+.search__form { display: flex; gap: var(--space-lg); padding: var(--space-lg); margin: 0; }
+.search__input {
+  flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 var(--space-md);
+  appearance: none; background: var(--surface); color: var(--ink); font: var(--text-body);
+  border: var(--outline) solid var(--ink); border-radius: var(--radius-sm);
+}
+/* the browser's own cross, in a blue of its own: Close and the keyboard do the same */
+.search__input::-webkit-search-cancel-button { display: none; }
+.search__input::placeholder { color: var(--ink-muted); }
+.search__button {
+  height: 38px; padding: 0 var(--space-md); cursor: pointer;
+  background: var(--surface); color: var(--ink); font: 700 14px/1 var(--font-text);
+  border: var(--outline) solid var(--ink); border-radius: 0;
+}
+.search__button:hover { background: var(--ink); color: var(--ground); }
+.search__button[hidden] { display: none; }
+.search__count { margin: 0; padding: 0 var(--space-lg) var(--space-sm); color: var(--ink-muted); font: var(--text-label); }
+.search__count:empty { display: none; }
+
+.search__results { overflow-y: auto; overscroll-behavior: contain; }
+.search__results ol { margin: 0; padding: 0; list-style: none; }
+.search__results li { padding: var(--space-sm) 0; border-top: var(--hairline) solid var(--rule); }
+.search__results .search__button { margin: var(--space-lg); }
+.search a { display: block; padding: var(--space-sm) var(--space-lg); color: var(--ink); text-decoration: none; }
+.search a:hover, .search a:focus-visible { background: var(--aisle-soft); }
+.search a:focus-visible { outline: var(--outline) solid var(--ink); outline-offset: -2px; box-shadow: none; }
+.search__title, .search__excerpt { display: block; overflow-wrap: anywhere; }
+.search__page .search__title { font: var(--text-title); font-stretch: var(--display-stretch); }
+.search__section { margin-left: var(--space-lg); border-left: var(--outline) solid var(--rule); }
+.search__section .search__title { font-weight: 700; }
+.search__excerpt { color: var(--ink-muted); }
+.search mark, .md-typeset mark.pagefind-highlight {
+  background: none; color: inherit; text-decoration: underline var(--aisle) 3px;
+}
+
+@media screen and (max-width: 59.9844em) {
+  .search-open { justify-content: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; }
+  .search-open svg { fill: var(--on-aisle); }
+  .search-open span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .search { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; }
+  .search__input, .search__button { height: 44px; }
+  .search__input { font-size: 16px; } /* smaller, and iOS zooms in */
+}

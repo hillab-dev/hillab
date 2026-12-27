@@ -47,6 +47,31 @@ def test_image_that_never_boots_is_a_code_failure(project, home, fake_lab):
     assert {engine.stations.state(s) for s in ("fake-bench/nrf-a", "fake-bench/nrf-b")} == {"ready"}
 
 
+@pytest.mark.parametrize("without", [("nrf-a", "nrf-b"), ("nrf-b",)], ids=["none", "one of two"])
+@pytest.mark.parametrize(
+    "fault",
+    [{"banner": "\x00garbage", "boot_lines": []}, {"responses": {}}],
+    ids=["never boots", "hangs"],
+)
+def test_without_a_canary_the_code_is_not_blamed(project, home, fake_lab, without, fault):
+    """Issue 239: a station with no canary was taken to have passed it."""
+    for b in ("nrf-a", "nrf-b"):
+        FakeBoard(b).update(**fault)
+    for name in without:
+        fake_lab.get(f"fake-bench/{name}").canary = None
+    cfg = Config(health=HealthConfig(canary_idle=None))
+    record, engine = run(project, home, fake_lab, config=cfg, filters=Filters(kinds=["hardware"]))
+    hw = job(record, "test:smoke:hw")
+    assert hw.status == "broken" and hw.attempts == 2, (hw.status, hw.reason, hw.diagnoses)
+    assert not {"boot_failure_confirmed", "hang_confirmed"} & set(hw.diagnoses)
+    named = ", ".join(f"fake-bench/{n}" for n in without)
+    assert hw.reason == f"can't tell the board from the firmware: no canary on {named}"
+    assert record.outcome == "incomplete"
+    # the first one had time to come back: having no canary doesn't keep a station out
+    if "nrf-a" in without:
+        assert engine.stations.state("fake-bench/nrf-a") == "ready"
+
+
 def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp_path):
     marker = tmp_path / "notified"
     said = "%HILLAB_STATION% %HILLAB_EVENT%" if os.name == "nt" else "$HILLAB_STATION $HILLAB_EVENT"

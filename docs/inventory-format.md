@@ -575,7 +575,8 @@ When something goes wrong:
 
 - A station diagnosis or a failed reset makes it `suspect`.
 - A suspect station runs its canary as soon as it's free. If the canary passes, the station goes
-  back to `ready`. If it fails, the station is `quarantined`.
+  back to `ready`. If it fails, the station is `quarantined`. A station without a canary goes back
+  unchecked.
 - Two failed canaries in a row, or a station-diagnosis rate above
   `health.quarantine_threshold`, also quarantine it.
 - A fault charged to [shared equipment](#equipment) doesn't count against the station. While

@@ -18,7 +18,8 @@ _MAP_SECTIONS = ("events", "topologies")
 
 
 class Diagnostic(BaseModel):
-    severity: Literal["error", "warning"]
+    # a note is worth knowing and may be what the plan's author wants: only `hil check` makes them
+    severity: Literal["error", "warning", "note"]
     code: str
     message: str
     file: str | None = None

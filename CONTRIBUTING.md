@@ -83,12 +83,19 @@ The site at [hillab.run/docs](https://hillab.run/docs/) is built with MkDocs fro
 uv run --only-group docs mkdocs serve
 ```
 
+Search works only in the whole site, below: its index is made from the built pages.
+
 The landing page at the root of hillab.run is plain HTML and CSS in `website/`. To preview the
 whole site as it's published:
 
 ```sh
-uv run --only-group docs mkdocs build && python website/build.py && python -m http.server -d site
+uv run --only-group docs mkdocs build && uv run --only-group docs python -m pagefind
+python website/build.py && python -m http.server -d site
 ```
+
+The search is [Pagefind](https://pagefind.app/), set up in `pagefind.yml` and `docs/javascripts/`.
+`node scripts/docs_search.mjs` checks that common searches find the right page. If one doesn't, add
+it there, then use the reader's words on the page, or in a `keywords` line under its `description`.
 
 Each page starts with a `description` in its front matter, which search results, link previews and
 the index for AI assistants, [llms.txt](https://hillab.run/llms.txt), show. A new page goes in

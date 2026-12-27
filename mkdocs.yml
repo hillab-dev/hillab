@@ -29,6 +29,10 @@ extra_css:
   - assets/design/tokens.css
   - assets/design/glyphs.css
   - stylesheets/hillab.css
+  - stylesheets/search.css
+extra_javascript:
+  - path: javascripts/search.js
+    type: module
 watch: [README.md, CHANGELOG.md, CONTRIBUTING.md]  # `mkdocs serve` rebuilds when the included files change
 strict: true
 validation:
@@ -61,6 +65,7 @@ nav:
       - Simulation and multi-node tests: simulation.md
   - Your project:
       - Running from your CI: ci-submit.md
+      - Troubleshooting: troubleshooting.md
       - Flaky tests: flaky-tests.md
       - History and the timeline: history.md
       - Working from your laptop: remote-access.md
@@ -108,8 +113,8 @@ nav:
 # For AI assistants: a Markdown copy of each page beside it (install/index.md) and an index of them,
 # llms.txt. The sections are the navigation's, and tests/unit/test_docs_claims.py checks that no
 # page is missing. website/build.py adds the pages' descriptions to the index.
+# Only this list's plugins run, so not the theme's own search: Pagefind's (pagefind.yml) replaces it.
 plugins:
-  - search
   - llmstxt:
       autoclean: false  # it drops the tabs' names; the script below cleans up instead
       preprocess: docs/hooks/markdown_copy.py
@@ -137,6 +142,7 @@ plugins:
           - simulation.md
         Your project:
           - ci-submit.md
+          - troubleshooting.md
           - flaky-tests.md
           - history.md
           - remote-access.md
@@ -197,9 +203,6 @@ theme:
     - content.tabs.link
     - content.action.edit
     - content.action.view
-    - search.highlight
-    - search.suggest
-    - search.share
   # Light and dark follow the system. The colours themselves are DESIGN.md's, set in
   # stylesheets/hillab.css: `custom` keeps Material's own palette out.
   palette:

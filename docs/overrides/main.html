@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 
 {% block extrahead %}
+  {# The faces of the headings and the text, so neither changes while the page loads. #}
+  {% for font in ["archivo-latin", "atkinson-hyperlegible-next-latin"] %}
+    <link rel="preload" href="{{ ('assets/design/fonts/' ~ font ~ '.woff2') | url }}" as="font" type="font/woff2" crossorigin>
+  {% endfor %}
   {% if page %}
     <link rel="alternate" type="text/markdown" href="index.md">
     {# How a link to the page looks in a chat or an issue. #}
@@ -11,5 +15,18 @@
     <meta property="og:description" content="{{ (page.meta.description or config.site_description) | e }}">
     <meta property="og:image" content="{{ config.site_url }}assets/design/logo/hillab-avatar-512.png">
     <meta name="twitter:card" content="summary">
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  {% if page.meta.search and page.meta.search.exclude %}
+    <div data-pagefind-ignore="all">{{ super() }}</div>
+  {% else %}
+    {# Search also looks in these. `keywords` is for words that readers use and the page doesn't. #}
+    <span hidden data-pagefind-meta="description">{{ page.meta.description | e }}</span>
+    {% if page.meta.keywords %}
+      <span hidden data-pagefind-meta="keywords">{{ page.meta.keywords | e }}</span>
+    {% endif %}
+    {{ super() }}
   {% endif %}
 {% endblock %}

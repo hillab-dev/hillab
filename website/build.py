@@ -1,8 +1,10 @@
 """Assemble hillab.run: the landing page from website/ at the root, the docs under /docs/.
 
-Run it after MkDocs, which writes the docs to site/docs/ (mkdocs.yml's site_dir):
+Run it after MkDocs, which writes the docs to site/docs/ (mkdocs.yml's site_dir), and Pagefind, which
+indexes them for the docs' search (pagefind.yml):
 
     uv run --only-group docs mkdocs build --strict
+    uv run --only-group docs python -m pagefind
     python website/build.py
     python -m http.server -d site     # then open http://localhost:8000/
 
@@ -28,7 +30,7 @@ PAGES = ("index.html", "404.html", "site.css", "site.js", "CNAME", "robots.txt")
 HOME = "https://hillab.run/"
 # A page in the docs' llms.txt, and the description at the top of its source.
 LISTED = re.compile(r"^- \[.+\]\(\S+/docs/(?:(\S+)/)?index\.md\)$", re.M)
-DESCRIPTION = re.compile(r"\A---\ndescription: (.+)\n---\n")
+DESCRIPTION = re.compile(r"\A---\ndescription: (.+)\n")
 # The released version the landing page names: the newest numbered section of the changelog.
 RELEASE = re.compile(r"^## (\d+\.\d+\.\d+)\b", re.M)
 

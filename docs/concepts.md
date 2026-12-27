@@ -93,7 +93,8 @@ HIL Lab decides which it is from **diagnoses**. Drivers and diagnosers attach a 
 `flash_failed`, `device_gone` or `console_silent` to a failure, and each code has a kind:
 `station` faults are the lab's, `code` faults are yours, and `test` faults mean the test
 itself is wrong (a bad fixture, an invalid limit). A `test` fault makes the job `broken` too,
-since it says nothing about your code, but it isn't retried. A project can add
+since it says nothing about your code, but it isn't retried. [Troubleshooting](troubleshooting.md)
+lists the codes and what to try for each. A project can add
 [diagnosers](writing-tests.md#diagnosers) of its own, for example one that reads a fault dump
 and reports a crash in the BLE stack as a `code` failure.
 
@@ -136,6 +137,10 @@ own drivers only `uhubctl` can, and only on Linux. A board missing for 15 second
 the board is back and the canary passes, the station is `ready` again. Probes are checked by
 serial number on Linux hosts only.
 
+Firmware that never boots looks like a dead board at first. When a second try ends the same way, the
+canary settles it: if every station involved passes its canary, the job is `failed`, and the fault is
+in your code. A station without a canary can't settle it, and the job stays `broken`.
+
 A flaky USB cable therefore costs one retry instead of a red build, and the operator hears about
 it. [Running a lab](operating.md) covers day-to-day operation.
 
@@ -173,8 +178,8 @@ canary passes on one station per hub port behind it (stations without a canary, 
 are skipped). On Linux and macOS, a quarantined hub or hub port does this by itself: when the hub
 enumerates again after you replug it, HIL Lab notices and requalifies it. So does a Shelly plug,
 on any system, once it answers again or has been power-cycled. A piece named only in the
-inventory does if it has a [`check:`](inventory-format.md#equipment-check). A drained piece, or one
-without a check, needs `hil lab requalify <piece>` (or `undrain`). `hil lab equipment` shows the
+inventory does if it has a [`check:`](inventory-format.md#equipment-check). A drained piece needs
+`hil lab undrain <piece>`, and a quarantined one without a check `hil lab requalify <piece>`. `hil lab equipment` shows the
 tree of equipment and the stations behind each piece, and `hil lab show <piece>` its state and
 history.
 
