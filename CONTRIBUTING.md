@@ -80,14 +80,14 @@ also needs its field on the inventory's device and its attribute on the node.
 The site at [hillab.run/docs](https://hillab.run/docs/) is built with MkDocs from `docs/`. To preview it:
 
 ```sh
-uv run --group docs mkdocs serve
+uv run --only-group docs mkdocs serve
 ```
 
 The landing page at the root of hillab.run is plain HTML and CSS in `website/`. To preview the
 whole site as it's published:
 
 ```sh
-uv run --group docs mkdocs build && python website/build.py && python -m http.server -d site
+uv run --only-group docs mkdocs build && python website/build.py && python -m http.server -d site
 ```
 
 Each page starts with a `description` in its front matter, which search results, link previews and

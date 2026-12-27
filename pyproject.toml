@@ -148,6 +148,11 @@ dev = [
 ]
 docs = ["mkdocs-material>=9.6", "mkdocs-llmstxt>=0.5"]
 
+# The docs' tools need older versions of some packages than HIL Lab gets, so the two groups are
+# locked apart, and the docs' commands use --only-group docs.
+[tool.uv]
+conflicts = [[{ group = "dev" }, { group = "docs" }]]
+
 [build-system]
 requires = ["hatchling>=1.25", "hatch-vcs>=0.4"]
 build-backend = "hatchling.build"
