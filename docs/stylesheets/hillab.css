@@ -33,23 +33,23 @@
   --md-typeset-table-color: var(--rule);
   --md-typeset-table-color--light: var(--aisle-soft);
 
-  /* Code is mono on the sunk surface. Highlighting stays in ink: tape colours mean status. */
+  /* Code is mono on the sunk surface, with two colours of its own: tape colours mean status. */
   --md-code-bg-color: var(--surface-sunk);
   --md-code-fg-color: var(--ink);
   --md-code-hl-color: var(--aisle);
   --md-code-hl-color--light: var(--aisle-soft);
-  --md-code-hl-number-color: var(--ink);
-  --md-code-hl-special-color: var(--ink);
+  --md-code-hl-keyword-color: var(--code-name);
+  --md-code-hl-string-color: var(--code-string);
+  --md-code-hl-special-color: var(--code-string);
+  --md-code-hl-number-color: var(--code-string);
   --md-code-hl-function-color: var(--ink);
   --md-code-hl-constant-color: var(--ink);
-  --md-code-hl-keyword-color: var(--ink);
-  --md-code-hl-string-color: var(--ink-muted);
   --md-code-hl-name-color: var(--ink);
+  --md-code-hl-variable-color: var(--ink);
   --md-code-hl-operator-color: var(--ink-muted);
   --md-code-hl-punctuation-color: var(--ink-muted);
   --md-code-hl-comment-color: var(--ink-muted);
   --md-code-hl-generic-color: var(--ink-muted);
-  --md-code-hl-variable-color: var(--ink);
 
   --md-footer-bg-color: var(--surface-sunk);
   --md-footer-bg-color--dark: var(--surface-sunk);
@@ -166,7 +166,12 @@
 .md-typeset code { font: 400 0.88em/1.4 var(--font-mono); padding: 1px 5px; word-break: normal; }
 .md-typeset pre > code { font: 400 14px/1.55 var(--font-mono); padding: var(--space-md) var(--space-lg); }
 .md-typeset pre { margin: 0 0 var(--space-lg); }
-.highlight .k, .highlight .kd, .highlight .kn, .highlight .kc, .highlight .kr, .highlight .ow, .highlight .nt { font-weight: 700; }
+.highlight :is(.k, .kc, .kd, .kn, .kr, .ow, .nd, .nt, .na) { color: var(--code-name); font-weight: 700; }
+.highlight :is(.nf, .nc) { font-weight: 700; }  /* defined here, or run here (docs/hooks/shell_commands.py) */
+.highlight .l { color: var(--ink); }  /* an unquoted YAML value, as inside [ ] and { } */
+/* Unquoted, a number is part of a word here ("3.12", an address), and the lexer marks only a piece of it. */
+:is(.language-sh, .language-bash, .language-console, .language-powershell, .language-caddyfile, .language-udev) :is(.m, .mi, .mf) { color: inherit; }
+:is(.language-caddyfile, .language-udev) .k { color: var(--ink-muted); font-weight: 400; }  /* braces */
 .highlight .c, .highlight .c1, .highlight .cm, .highlight .ch, .highlight .cs { font-style: italic; }
 .md-clipboard { color: var(--ink-muted); }
 .md-clipboard:hover, .md-clipboard:focus { color: var(--on-aisle); background: var(--aisle); }

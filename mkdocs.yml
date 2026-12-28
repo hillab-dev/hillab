@@ -25,6 +25,8 @@ hooks:
   - docs/hooks/design_assets.py
   # Tables fit the page at every width: names each cell's column for the stacked layout on phones.
   - docs/hooks/tables.py
+  # Marks the command on each shell line, and names two languages Pygments lacks.
+  - docs/hooks/shell_commands.py
 extra_css:
   - assets/design/tokens.css
   - assets/design/glyphs.css

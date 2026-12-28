@@ -72,6 +72,10 @@
   --text-suspect: light-dark(#a84a00, #ff9d4d);
   --text-neutral: light-dark(#6b6b66, #a3a39c);
 
+  /* Code: syntax in code blocks, on --surface-sunk. Never a status, never outside a code block. */
+  --code-name:   light-dark(#6b2fb3, #c4a1ff);  /* keywords and keys, always bold */
+  --code-string: light-dark(#00656f, #5fd0d6);  /* quoted strings and numbers */
+
   /* Keep-out stripes: -45 degrees, 6px bands. Never black with yellow. */
   --stripe-quarantined: repeating-linear-gradient(-45deg, var(--tape-failed) 0 6px, var(--surface) 6px 12px);
   --stripe-drained: repeating-linear-gradient(-45deg, var(--ink) 0 6px, var(--surface) 6px 12px);

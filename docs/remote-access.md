@@ -40,7 +40,7 @@ hil login --url $HILLAB_URL
 hil lab lease frdm-imx93 --for 2h --hold
 ```
 
-```
+```text
 Station home-lab/frdm-imx93 is yours until 16:40 (lease l_01JF...).
 From another terminal: hillab lab console|power|flash|reset frdm-imx93
 Ctrl-C to give it back: its canary runs if you flashed it.
@@ -127,7 +127,7 @@ the board by other means, so its canary always runs. It has no idle limit.
 The coordinator pings every agent's tunnel every 2 seconds. `hil status` shows each agent's
 round-trip time, jitter and loss:
 
-```
+```text
   agent   bench1     ok   tunnel  seen 1.2s ago  2 stations  rtt 38 ms (max 61)  jitter 4.1 ms  loss 0%
 ```
 

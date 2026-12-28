@@ -121,8 +121,9 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .code { margin: 0; background: var(--surface-sunk); border: var(--outline) solid var(--ink); font: 400 13.5px/1.6 var(--font-mono); overflow-x: auto; }
 .code .file { display: block; padding: 6px var(--space-lg); border-bottom: var(--outline) solid var(--ink); background: var(--surface); font: var(--text-label); }
 .code code { display: block; padding: var(--space-md) var(--space-lg); white-space: pre; }
-/* Code stays in ink: tape colours mean status, even in code */
-.code .k { font-weight: 700; } .code .s { color: var(--ink-muted); } .code .p { color: var(--ink-muted); user-select: none; }
+/* As in the docs: tape colours mean status, even in code, so syntax has two colours of its own */
+.code .k { color: var(--code-name); font-weight: 700; } .code .f { font-weight: 700; } .code .s { color: var(--code-string); }
+.code .p { color: var(--ink-muted); user-select: none; }
 
 .spec { margin: var(--space-sm) 0 0; border-bottom: var(--outline) solid var(--ink); }
 .spec > div { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 3fr); gap: var(--space-xl); padding: var(--space-xl) 0; border-top: var(--outline) solid var(--ink); align-items: baseline; }

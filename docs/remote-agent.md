@@ -76,7 +76,7 @@ locks (see [Sharing a bench host](#sharing-a-bench-host)).
 probes it again every 10 minutes, so a newly installed tool or a user newly added to `dialout`
 shows up without a restart:
 
-```
+```text
   agent   pi        ok   tunnel  seen 2s ago  4 stations  hillab 0.18.1
           linux/arm64; reaches gpio, i2c, probe, serial, usb; has nrfutil 9.0.0, JLinkExe, pyocd 0.46.1, esptool, uhubctl 2.6.0; no west, nrfjprog, openocd
 ```

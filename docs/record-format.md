@@ -58,7 +58,7 @@ code's. The job ran again on another station.
 
 ## Where the files live
 
-```
+```text
 results/
   runs/<run-id>/
     run.json                 # RunRecord: trigger, commit, plan hash, jobs, gates, outcome

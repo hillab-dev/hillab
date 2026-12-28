@@ -26,6 +26,8 @@ colors:
   text-broken: "#0055c4"
   text-suspect: "#a84a00"
   text-neutral: "#6b6b66"
+  code-name: "#6b2fb3"
+  code-string: "#00656f"
   dark:
     aisle-soft: "#3a3410"
     ground: "#121211"
@@ -41,6 +43,8 @@ colors:
     text-broken: "#6ea8ff"
     text-suspect: "#ff9d4d"
     text-neutral: "#a3a39c"
+    code-name: "#c4a1ff"
+    code-string: "#5fd0d6"
 typography:
   display-xl:
     fontFamily: Archivo
@@ -495,6 +499,22 @@ components:
     textColor: "{colors.ink}"
     typography: "{typography.mono}"
     padding: 12px 16px
+  code-name:
+    backgroundColor: "{colors.surface-sunk}"
+    textColor: "{colors.code-name}"
+    typography: "{typography.mono}"
+  code-name-dark:
+    backgroundColor: "{colors.dark.surface-sunk}"
+    textColor: "{colors.dark.code-name}"
+    typography: "{typography.mono}"
+  code-string:
+    backgroundColor: "{colors.surface-sunk}"
+    textColor: "{colors.code-string}"
+    typography: "{typography.mono}"
+  code-string-dark:
+    backgroundColor: "{colors.dark.surface-sunk}"
+    textColor: "{colors.dark.code-string}"
+    typography: "{typography.mono}"
   admonition-note:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.surface}"
@@ -533,7 +553,7 @@ It serves firmware engineers and lab operators equally, across the static report
 
 ## Colors
 
-A vivid, flat, safety-signage palette on neutral concrete: one walking colour, five tape colours, and ink.
+A vivid, flat, safety-signage palette on neutral concrete: one walking colour, five tape colours, and ink. Code blocks alone add two reading colours.
 
 ### Primary
 - **Aisle Yellow** (`primary`, #ffd400): the header field in both themes, the active tab underline's ground, the focus ring's outer band, text selection, link hover and the current docs page. Text on it is always `on-primary` (#141414, 12.9:1), in both themes.
@@ -558,6 +578,11 @@ When a status is set as text on `surface` or `ground` rather than as a fill, use
 - **Rule** (`rule`, #dcdcd8; dark #34342f): 1px hairlines.
 - **Ink** (`ink`, #141414; dark #f2f2ee): text and 2px outlines.
 - **Muted Ink** (`ink-muted`, #55555a; dark #a3a39c): secondary text.
+
+### Code
+Two colours that mean nothing about a run, for reading code. They appear only inside code blocks, on `surface-sunk`.
+- **Code Violet** (`code-name`, #6b2fb3; dark #c4a1ff): what the language or format names: keywords, decorators, and the keys of YAML, JSON, TOML and INI. Always bold. 6.6:1 (dark 7.1:1).
+- **Code Teal** (`code-string`, #00656f; dark #5fd0d6): quoted strings and numbers. 5.7:1 (dark 8.3:1).
 
 ### Keep-out stripes
 Two station states are drawn as stripes, not colours: -45 degrees, 6px bands. **Quarantined** is `tape-failed` and `surface` stripes (`repeating-linear-gradient(-45deg, var(--tape-failed) 0 6px, var(--surface) 6px 12px)`); **drained** is `ink` and `surface` stripes. A tag or hold card in stripes carries a 3px stripe frame around a `surface` label.
@@ -586,6 +611,8 @@ Every status has a tape treatment, a glyph and a word. Order any key by urgency:
 
 ### Named Rules
 **The One Meaning Rule.** Each tape colour has one meaning on every surface and always arrives with its glyph and its word. Nothing decorative may use a tape colour. Colour never stands alone, so the key works in greyscale and for colour-blind readers.
+
+**The Code Stays in Its Block Rule.** Code violet and code teal are for syntax in code blocks: never for a status, a link, a button, a chart, a log line or evidence. Tape colours and aisle yellow never colour syntax.
 
 **The Walking Yellow Rule.** Aisle yellow marks where you move: header, navigation, focus, selection, hover. It is never a status, never a chart series, and never laid in diagonal stripes with black.
 
@@ -730,7 +757,7 @@ People's states are words, never tape: "Has access", "Waiting for access", "Susp
 - Taking a role away and suspending someone use the primary button. Danger red is only for taking boards out of service.
 
 ### Docs register
-Body-docs type in a 820px article. The current page in the side navigation is an aisle-yellow bar (`docs-nav-current`). Code blocks are `surface-sunk` mono 14px/1.55; inline code is `surface-sunk` at 0.88em. Admonitions are 2px ink-outlined boxes with a filled title strip: **note** ink (`admonition-note`), **warning** inspection orange (`admonition-warning`), **danger** rework red (`admonition-danger`). On the docs site (MkDocs Material) the register is `docs/stylesheets/hillab.css`, which only maps Material onto the tokens; `docs/hooks/design_assets.py` serves `design/tokens.css`, the fonts, the logo files and the status glyphs into the site at build time, so the docs keep no copy of them. Code highlighting stays in ink and ink-muted (keywords bold, comments italic): tape colours mean status, even in code.
+Body-docs type in a 820px article. The current page in the side navigation is an aisle-yellow bar (`docs-nav-current`). Code blocks are `surface-sunk` mono 14px/1.55; inline code is `surface-sunk` at 0.88em. Admonitions are 2px ink-outlined boxes with a filled title strip: **note** ink (`admonition-note`), **warning** inspection orange (`admonition-warning`), **danger** rework red (`admonition-danger`). On the docs site (MkDocs Material) the register is `docs/stylesheets/hillab.css`, which only maps Material onto the tokens; `docs/hooks/design_assets.py` serves `design/tokens.css`, the fonts, the logo files and the status glyphs into the site at build time, so the docs keep no copy of them. Code highlighting has two colours of its own (Colors, Code), because tape colours mean status, even in code: keys and keywords are bold `code-name`; quoted strings and numbers are `code-string`; the names of functions and classes where they are defined, and the command a shell line runs, are bold ink; comments are muted italic; punctuation, prompts and printed output are muted. Everything else is ink, unquoted YAML values and shell arguments included, since they are what people copy.
 
 **Diagrams**: square `surface` boxes with a 2px ink outline on the page's ground, joined by 2px ink lines that turn at right angles. A box's name is Archivo 800 at wdth 118, a command or file is mono in `ink-muted`, the rest is body text; labels on lines are `label` type in `ink-muted`, on the ground. The piece the diagram is about is `surface-sunk`. A machine or network around several boxes is a 2px `tape-neutral` outline with its name in the corner. Tape is only for a status, with its glyph and word: fills and stripes as in Tags. Don't use aisle yellow in a diagram. Every diagram has a layout for the reading column and one for a phone (text at least 11px in a 358px column, no sideways scroll), and a description that says everything it shows. Pele draws them from Mermaid text, and `docs/stylesheets/hillab.css` maps its `--pele-*` variables onto the tokens.
 
@@ -745,7 +772,7 @@ The root of hillab.run (`website/`) is the one Persuade surface: it shows the pr
 - **Definition first**: the lead opens by saying what hardware-in-the-loop testing means here, linked to the glossary.
 - **Length**: about 550 words of prose on the whole page. A block gets one or two sentences and a link; the detail belongs in the docs.
 - **Platform tabs**: a row of 46px Archivo 700 tabs on a 2px ink rule. The selected tab is an aisle-yellow field with a 2px ink edge (selection, as in the navigation); hover is `aisle-soft`. Under 640px the tabs share the full width. Without the script the row is hidden and every platform is shown.
-- **Code samples**: `surface-sunk` blocks in a 2px ink frame with a `surface` file bar in label type; short config lines sit in sunk snippets with a file label. Still ink only.
+- **Code samples**: `surface-sunk` blocks in a 2px ink frame with a `surface` file bar in label type; short config lines sit in sunk snippets with a file label. Syntax is coloured as in the docs.
 - **Closing field**: the page ends on an aisle-yellow field, the way into the docs. It is navigation, not a status, and is pinned light (`.theme-light`) so it reads the same after hours; hovers inside it invert to ink with yellow text.
 - **Proof**: only what is true and checkable (the fault drills, real extension points). There are no testimonials or logos until real teams can be cited; the "used by" section waits as a comment in `website/index.html`.
 

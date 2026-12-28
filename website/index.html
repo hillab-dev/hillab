@@ -128,21 +128,21 @@
         <p><a href="docs/zephyr/">Zephyr guide</a></p>
       </div>
       <div class="split-code">
-<pre class="code" tabindex="0" aria-label="Part of hillab.yaml for Zephyr"><span class="file">hillab.yaml (part)</span><code>builds:
-  - id: app
-    source: app
-    targets: [nrf52840dk/nrf52840, qemu_cortex_m3]
-tests:
-  - id: smoke
-    build: app
-    runner: pytest
-    entry: tests/hil/test_smoke.py
-    variants:
-      emu: { provider: qemu, target: qemu_cortex_m3 }
-      hw: { provider: lab, requires: { board: nrf52840dk } }</code></pre>
-<pre class="code" tabindex="0" aria-label="Commands for Zephyr"><span class="file">your-zephyr-app</span><code><span class="p">$</span> hil init --board nrf52840dk/nrf52840
-<span class="p">$</span> hil lab check
-<span class="p">$</span> hil run</code></pre>
+<pre class="code" tabindex="0" aria-label="Part of hillab.yaml for Zephyr"><span class="file">hillab.yaml (part)</span><code><span class="k">builds</span>:
+  - <span class="k">id</span>: app
+    <span class="k">source</span>: app
+    <span class="k">targets</span>: [nrf52840dk/nrf52840, qemu_cortex_m3]
+<span class="k">tests</span>:
+  - <span class="k">id</span>: smoke
+    <span class="k">build</span>: app
+    <span class="k">runner</span>: pytest
+    <span class="k">entry</span>: tests/hil/test_smoke.py
+    <span class="k">variants</span>:
+      <span class="k">emu</span>: { <span class="k">provider</span>: qemu, <span class="k">target</span>: qemu_cortex_m3 }
+      <span class="k">hw</span>: { <span class="k">provider</span>: lab, <span class="k">requires</span>: { <span class="k">board</span>: nrf52840dk } }</code></pre>
+<pre class="code" tabindex="0" aria-label="Commands for Zephyr"><span class="file">your-zephyr-app</span><code><span class="p">$</span> <span class="f">hil</span> init --board nrf52840dk/nrf52840
+<span class="p">$</span> <span class="f">hil</span> lab check
+<span class="p">$</span> <span class="f">hil</span> run</code></pre>
       </div>
     </div>
 
@@ -153,21 +153,21 @@ tests:
         <p><a href="docs/esp-idf/">ESP-IDF guide</a></p>
       </div>
       <div class="split-code">
-<pre class="code" tabindex="0" aria-label="Part of hillab.yaml for ESP-IDF"><span class="file">hillab.yaml (part)</span><code>builds:
-  - id: app
-    system: esp-idf
-    source: .
-    targets: [esp32c3]
-tests:
-  - id: smoke
-    build: app
-    runner: pytest
-    entry: tests/hil/test_smoke.py
-    variants:
-      hw: { provider: lab }</code></pre>
-<pre class="code" tabindex="0" aria-label="Commands for ESP-IDF"><span class="file">your-esp-idf-project</span><code><span class="p">$</span> hil init --chip esp32c3
-<span class="p">$</span> hil lab check
-<span class="p">$</span> hil run</code></pre>
+<pre class="code" tabindex="0" aria-label="Part of hillab.yaml for ESP-IDF"><span class="file">hillab.yaml (part)</span><code><span class="k">builds</span>:
+  - <span class="k">id</span>: app
+    <span class="k">system</span>: esp-idf
+    <span class="k">source</span>: .
+    <span class="k">targets</span>: [esp32c3]
+<span class="k">tests</span>:
+  - <span class="k">id</span>: smoke
+    <span class="k">build</span>: app
+    <span class="k">runner</span>: pytest
+    <span class="k">entry</span>: tests/hil/test_smoke.py
+    <span class="k">variants</span>:
+      <span class="k">hw</span>: { <span class="k">provider</span>: lab }</code></pre>
+<pre class="code" tabindex="0" aria-label="Commands for ESP-IDF"><span class="file">your-esp-idf-project</span><code><span class="p">$</span> <span class="f">hil</span> init --chip esp32c3
+<span class="p">$</span> <span class="f">hil</span> lab check
+<span class="p">$</span> <span class="f">hil</span> run</code></pre>
       </div>
     </div>
 
@@ -178,20 +178,20 @@ tests:
         <p><a href="docs/linux-boards/">Yocto and embedded Linux guide</a></p>
       </div>
       <div class="split-code">
-<pre class="code" tabindex="0" aria-label="Part of hillab.yaml for Yocto"><span class="file">hillab.yaml (part)</span><code>builds:
-  - id: image
-    system: yocto
-    kas: kas/qemuarm64.yml
-    machine: qemuarm64
-tests:
-  - id: ptest
-    build: image
-    runner: ptest
-    packages: [zlib, lzo, bzip2]
-    variants:
-      qemu: { provider: qemu }</code></pre>
-<pre class="code" tabindex="0" aria-label="Commands for Yocto"><span class="file">your-image</span><code><span class="p">$</span> hil check
-<span class="p">$</span> hil run --only emulated</code></pre>
+<pre class="code" tabindex="0" aria-label="Part of hillab.yaml for Yocto"><span class="file">hillab.yaml (part)</span><code><span class="k">builds</span>:
+  - <span class="k">id</span>: image
+    <span class="k">system</span>: yocto
+    <span class="k">kas</span>: kas/qemuarm64.yml
+    <span class="k">machine</span>: qemuarm64
+<span class="k">tests</span>:
+  - <span class="k">id</span>: ptest
+    <span class="k">build</span>: image
+    <span class="k">runner</span>: ptest
+    <span class="k">packages</span>: [zlib, lzo, bzip2]
+    <span class="k">variants</span>:
+      <span class="k">qemu</span>: { <span class="k">provider</span>: qemu }</code></pre>
+<pre class="code" tabindex="0" aria-label="Commands for Yocto"><span class="file">your-image</span><code><span class="p">$</span> <span class="f">hil</span> check
+<span class="p">$</span> <span class="f">hil</span> run --only emulated</code></pre>
       </div>
     </div>
 
@@ -202,7 +202,7 @@ tests:
         <p><a href="docs/writing-tests/">Writing a hardware test</a></p>
       </div>
       <div class="split-code">
-<pre class="code" tabindex="0" aria-label="tests/test_ble.py"><span class="file">tests/test_ble.py</span><code><span class="k">def</span> test_pair(booted, measure):
+<pre class="code" tabindex="0" aria-label="tests/test_ble.py"><span class="file">tests/test_ble.py</span><code><span class="k">def</span> <span class="f">test_pair</span>(booted, measure):
     con = booted.console
     con.send(<span class="s">b"ble pair\n"</span>)
     con.expect(<span class="s">"Connected"</span>, timeout=<span class="s">"10s"</span>)
@@ -250,15 +250,15 @@ tests:
         <p><a href="https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly">Example: a Shelly smart plug</a></p>
       </div>
       <div class="split-code">
-<pre class="code" tabindex="0" aria-label="Outline of my_bench_drivers.py"><span class="file">my_bench_drivers.py (outline)</span><code><span class="k">class</span> RelayPower:
+<pre class="code" tabindex="0" aria-label="Outline of my_bench_drivers.py"><span class="file">my_bench_drivers.py (outline)</span><code><span class="k">class</span> <span class="f">RelayPower</span>:
     slot = <span class="s">"power"</span>
     name = <span class="s">"relay"</span>
     diagnoses = {<span class="s">"relay_unreachable"</span>: (<span class="s">"power_failed"</span>, <span class="s">"station"</span>)}
 
-    <span class="k">def</span> __init__(self, port, channel, actions=None): ...
-    <span class="k">def</span> on(self): ...
-    <span class="k">def</span> off(self): ...
-    <span class="k">def</span> cycle(self): ...</code></pre>
+    <span class="k">def</span> <span class="f">__init__</span>(self, port, channel, actions=None): ...
+    <span class="k">def</span> <span class="f">on</span>(self): ...
+    <span class="k">def</span> <span class="f">off</span>(self): ...
+    <span class="k">def</span> <span class="f">cycle</span>(self): ...</code></pre>
       </div>
     </div>
   </div>
