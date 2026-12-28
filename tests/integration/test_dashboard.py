@@ -471,3 +471,58 @@ def test_the_access_lab_as_a_maintainer(tmp_path):
     assert api.post("/access/preview", json=body).status_code == 403
     body["role"] = "viewer"
     assert api.post("/access/preview", json=body).json()["suspended"] is None
+
+
+# ------------------------------------------------------------------ the tour
+def test_the_tour_is_on_every_page_and_in_the_user_menu(daemon):
+    api = TestClient(create_app(daemon, tcp=True))
+    for path in ("/ui", "/ui/queue", "/ui/runs", "/ui/admin", "/ui/stations/fake-bench~nrf-a"):
+        page = api.get(path).text
+        # after app.js, whose helpers it uses
+        assert page.index("/ui/static/app.js") < page.index("/ui/static/tour.js"), path
+        panel = page[page.index('<div id="account-panel"') : page.index("</header>")]
+        assert '<button id="tour-start" type="button">Take the tour</button>' in panel, path
+    script = api.get("/ui/static/tour.js").text
+    assert ".innerHTML" not in script and "insertAdjacentHTML" not in script
+
+
+def test_the_tour_goes_through_the_pages_in_the_tabs_order(daemon):
+    """Each step is on a page the tour can open, and it never goes back to an earlier page."""
+    from hillab.integrations.dashboard.routes import PAGES
+
+    script = (STATIC / "tour.js").read_text(encoding="utf-8")
+    pages = re.findall(r'\{ id: "\w+", page: "(\w+)"', script)
+    assert list(dict.fromkeys(pages)) == list(PAGES)
+    assert pages == sorted(pages, key=list(PAGES).index)
+    paths = dict(re.findall(r'(\w+): "(/ui[/\w]*)"', script))
+    assert set(paths) == set(PAGES)
+    api = TestClient(create_app(daemon, tcp=True))
+    for name, path in paths.items():
+        assert f'data-page="{name}"' in api.get(path).text
+
+
+def test_what_the_tour_lights_exists():
+    """Renaming a class or id that a step points at would leave the step pointing at nothing."""
+    script = (STATIC / "tour.js").read_text(encoding="utf-8")
+    drawn = (STATIC / "app.js").read_text(encoding="utf-8")
+    drawn += (STATIC.parent / "templates" / "page.html.j2").read_text(encoding="utf-8")
+    words = set(re.findall(r"[\w-]+", drawn))
+    targets = re.findall(r"\bat: \[(.*?)\], title", script)
+    assert len(targets) == len(re.findall(r'\{ id: "\w+", page: "', script))
+    targets += re.findall(r'(?:querySelector|getElementById)\("([^"]*)"\)', script)
+    for name in re.findall(r"[.#]([a-z][\w-]*)", " ".join(targets)):
+        assert name in words, name
+
+
+def test_the_tour_is_short_and_says_whose_fault_early():
+    script = (STATIC / "tour.js").read_text(encoding="utf-8")
+    ids = re.findall(r'\{ id: "(\w+)", page: "', script)
+    assert len(ids) <= 7
+    assert ids[1] == "outcome"  # failed or broken: what most people come to find out
+
+
+def test_the_tours_sheet_has_one_query_in_the_script_and_the_styles():
+    script = (STATIC / "tour.js").read_text(encoding="utf-8")
+    css = (STATIC / "dashboard.css").read_text(encoding="utf-8")
+    query = script.split('window.matchMedia("')[1].split('"')[0]
+    assert f"@media {query} {{" in css

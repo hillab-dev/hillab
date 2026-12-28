@@ -157,6 +157,9 @@ function toast(text, bad) {
   toast.timer = setTimeout(() => { el.hidden = true; }, bad ? 8000 : 4000);
 }
 
+// The page's view was shown or taken away: the tour (tour.js) starts, resumes or stops
+const viewChanged = () => document.dispatchEvent(new Event("hillab:view"));
+
 // ------------------------------------------------------------------ the API
 class ApiError extends Error {
   constructor(status, message, stale, code, answer) { super(message); this.status = status; this.stale = !!stale; this.code = code || null; this.answer = answer || null; }
@@ -351,6 +354,7 @@ function showSignIn(message) {
   err.hidden = !message;
   err.replaceChildren(message || "");
   setLive(null);
+  viewChanged();
 }
 // The Log out button. A login's session is ended on the coordinator first: its cookie is
 // HttpOnly, so clearing this page alone would leave it logged in. A token is only forgotten.
@@ -415,6 +419,7 @@ function showNoAccess() {
   document.getElementById("noaccess").hidden = false;
   drawAccount();
   setLive(null);
+  viewChanged();
 }
 // Ask again who is logged in and with which roles. False: nobody is, any more.
 async function askSession() {
@@ -487,6 +492,7 @@ function showView() {
   const footer = document.getElementById("footer");
   footer.hidden = !auth.me.version;
   if (auth.me.version) document.getElementById("build").textContent = "HIL Lab " + buildLabel(auth.me.version);
+  viewChanged();
 }
 
 // A link sends a login's cookie but never a pasted token: with a token, the coordinator's own

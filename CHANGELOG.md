@@ -2,6 +2,11 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+- The dashboard has a [tour](https://hillab.run/docs/dashboard/#take-the-tour) of its pages. It's
+  offered once in each browser, can be left at any step, and is always in the user menu.
+
 ## 0.24.2 (a sandboxed test can tell that a board didn't boot)
 
 When you upgrade a coordinator:
