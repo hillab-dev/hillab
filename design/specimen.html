@@ -225,6 +225,7 @@ ul.rules li { margin-bottom: 6px; }
 .docs article h4 { font: var(--text-headline); font-stretch: var(--display-stretch); margin: var(--space-xl) 0 var(--space-sm); }
 .docs article p { max-width: 68ch; }
 .docs pre { background: var(--surface-sunk); padding: var(--space-md) var(--space-lg); font: 400 14px/1.55 var(--font-mono); overflow-x: auto; margin: 0 0 var(--space-lg); }
+.docs pre .k { color: var(--code-name); } .docs pre .s { color: var(--code-string); } .docs pre :is(.p, i) { color: var(--ink-muted); }
 .docs code { font: 400 0.88em/1 var(--font-mono); background: var(--surface-sunk); padding: 1px 5px; }
 .adm { border: var(--outline) solid var(--ink); margin: 0 0 var(--space-lg); font-size: 16px; }
 .adm b { display: flex; align-items: center; gap: 6px; font: 700 14px/1.6 var(--font-text); padding: 3px var(--space-md); }
@@ -362,7 +363,7 @@ console  [00:00:03.112] bt_le_adv_start: interval 0x0064</div>
 
   <section class="part" id="colour">
     <h2>Colour</h2>
-    <p>Two kinds of colour, never mixed. Aisle yellow is for moving around. Tape is for status, at full strength, as flat fills. Everything else is ground and ink. Charts draw in ink; a value takes a tape colour only when it crosses into a status, for example a measurement outside its limit.</p>
+    <p>Two kinds of colour, never mixed. Aisle yellow is for moving around. Tape is for status, at full strength, as flat fills. Everything else is ground and ink, except syntax in code blocks, which has two colours of its own. Charts draw in ink; a value takes a tape colour only when it crosses into a status, for example a measurement outside its limit.</p>
     <div class="aisle-field"><b>Aisle yellow</b><span><span class="mono">#ffd400</span>: header field (in both themes), active tab, focus ring, text selection, link hover, the current item in docs navigation. Ink on yellow is 12.9:1. Never used as a status, and never in diagonal stripes with black.</span></div>
     <div class="tapes">
       <div class="tape-sw"><div class="fill" style="background:var(--tape-failed);color:var(--on-tape-deep)"><svg class="g"><use href="#g-failed"/></svg>failed</div><div class="info"><b>Rework red</b><span class="mono">#e4002b</span> · white label 4.85:1. Your code failed a gate on a healthy board. As text: <span class="mono">#c8001f</span>.</div></div>
@@ -372,7 +373,7 @@ console  [00:00:03.112] bt_le_adv_start: interval 0x0064</div>
       <div class="tape-sw"><div class="fill" style="background:var(--stripe-quarantined)"><span style="background:var(--surface);color:var(--text-failed);padding:1px 6px;display:inline-flex;gap:6px;align-items:center"><svg class="g"><use href="#g-quarantined"/></svg>quarantined</span></div><div class="info"><b>Keep-out stripes</b>Red and white at −45°, 6 px bands. A board taken out after repeated lab faults. Black and white: drained by an operator.</div></div>
       <div class="tape-sw"><div class="fill" style="background:var(--tape-neutral);color:var(--on-tape-bright)"><svg class="g"><use href="#g-skipped"/></svg>skipped</div><div class="info"><b>Idle grey</b><span class="mono">#8c8c88</span> · ink label 5.46:1. Skipped, queued, restoring. As text: <span class="mono">#6b6b66</span>.</div></div>
     </div>
-    <h3>Ground and ink</h3>
+    <h3>Ground, ink and code</h3>
     <div class="two">
       <div class="themed theme-light">
         <div class="neutrals">
@@ -382,6 +383,8 @@ console  [00:00:03.112] bt_le_adv_start: interval 0x0064</div>
           <div class="chip"><i style="background:var(--rule)"></i><span>rule<br><span class="mono">#dcdcd8</span></span></div>
           <div class="chip"><i style="background:var(--ink-muted)"></i><span>muted<br><span class="mono">#55555a</span></span></div>
           <div class="chip"><i style="background:var(--ink)"></i><span>ink<br><span class="mono">#141414</span></span></div>
+          <div class="chip"><i style="background:var(--code-name)"></i><span>code name<br><span class="mono">#6b2fb3</span></span></div>
+          <div class="chip"><i style="background:var(--code-string)"></i><span>code string<br><span class="mono">#00656f</span></span></div>
         </div>
         <div class="texts"><span style="color:var(--text-failed)">failed text</span><span style="color:var(--text-broken)">broken text</span><span style="color:var(--text-passed)">passed text</span><span style="color:var(--text-suspect)">suspect text</span><span style="color:var(--text-neutral)">neutral text</span></div>
       </div>
@@ -393,6 +396,8 @@ console  [00:00:03.112] bt_le_adv_start: interval 0x0064</div>
           <div class="chip"><i style="background:var(--rule)"></i><span>rule<br><span class="mono">#34342f</span></span></div>
           <div class="chip"><i style="background:var(--ink-muted)"></i><span>muted<br><span class="mono">#a3a39c</span></span></div>
           <div class="chip"><i style="background:var(--ink)"></i><span>ink<br><span class="mono">#f2f2ee</span></span></div>
+          <div class="chip"><i style="background:var(--code-name)"></i><span>code name<br><span class="mono">#c4a1ff</span></span></div>
+          <div class="chip"><i style="background:var(--code-string)"></i><span>code string<br><span class="mono">#5fd0d6</span></span></div>
         </div>
         <div class="texts"><span style="color:var(--text-failed)">failed text</span><span style="color:var(--text-broken)">broken text</span><span style="color:var(--text-passed)">passed text</span><span style="color:var(--text-suspect)">suspect text</span><span style="color:var(--text-neutral)">neutral text</span></div>
       </div>
@@ -578,8 +583,14 @@ console  [00:00:03.112] bt_le_adv_start: interval 0x0064</div>
       <article>
         <h3 class="disp">Writing a hardware test</h3>
         <p>A hardware test is a Python file with phases. Each phase can record <code>measurements</code> with units and limits; a value outside its limit fails the test, and the report shows the limit beside the value.</p>
-        <pre>hillab run --only hardware
-hillab report</pre>
+        <pre><b>hillab</b> run --only hardware
+<b>hillab</b> report</pre>
+        <pre><b class="k">tests</b><span class="p">:</span>
+  <span class="p">-</span> <b class="k">id</b><span class="p">:</span> smoke
+    <b class="k">timeout</b><span class="p">:</span> 3m                  <i># for each attempt</i>
+    <b class="k">args</b><span class="p">: [</span><span class="s">"-T"</span><span class="p">,</span> tests/unit<span class="p">]</span></pre>
+        <pre><b class="k">def</b> <b>test_pair</b><span class="p">(</span>booted<span class="p">,</span> measure<span class="p">):</span>
+    booted<span class="p">.</span>expect<span class="p">(</span><span class="s">"Connected"</span><span class="p">,</span> timeout<span class="p">=</span><span class="s">10</span><span class="p">)</span></pre>
         <div class="adm adm-note"><b><svg class="g"><use href="#g-held"/></svg>Note</b><span>A lab failure is retried on a sibling board, so one bad cable never turns your run red.</span></div>
         <div class="adm adm-warning"><b><svg class="g"><use href="#g-suspect"/></svg>Warning</b><span><code>fastboot</code> and PPK2 support are experimental and have never run on hardware.</span></div>
         <div class="adm adm-danger"><b><svg class="g"><use href="#g-failed"/></svg>Danger</b><span><code>hillab lab drain &lt;station&gt;</code> takes the station out of scheduling once its current job ends. It stays out until you <code>undrain</code> it.</span></div>

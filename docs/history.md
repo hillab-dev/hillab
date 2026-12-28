@@ -117,7 +117,7 @@ hil history --runs soak-runs.txt --failures
 
 ### Options
 
-```
+```text
 hil history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
                  [--ref R] [--event E] [--since 7d] [--until T] [--runs FILE] [--limit 50]
                  [--failures] [--measurement phase.name] [--case PATH] [--url URL] [--json]
@@ -148,7 +148,7 @@ coordinator itself without `--url`, where it reads the index directly.
 `hil timeline` shows how the stations were used over a window. The default window is the
 last 24 hours. It can be at most 7 days and covers the newest 5000 attempts.
 
-```
+```text
 hil timeline [--since 24h] [--until T] [--lab L] [--station S] [--project P]
                   [--url URL] [--json] [--home H]
 ```

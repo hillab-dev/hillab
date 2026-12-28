@@ -250,7 +250,7 @@ The coordinator serves the static report itself at `/report`, behind its own tok
 ([publishing the report](operating.md#publish-the-report) says which ones open it), so the proxy
 needs nothing extra for it. With Caddy, which gets and renews the certificate itself:
 
-```
+```caddyfile
 # Caddyfile
 ci.example.com {
     reverse_proxy 127.0.0.1:8470 {
@@ -326,7 +326,7 @@ network. On the public name:
 * Limit its size. 5 MB is more than any push event.
 * Give `/hooks` its own location, so the API's other paths answer 404.
 
-```
+```caddyfile
 # Caddyfile: hooks.example.com is public; ci.example.com resolves only inside
 hooks.example.com {
 	handle /hooks {

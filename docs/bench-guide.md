@@ -161,7 +161,7 @@ Linux powers a port straight back on unless the port's sysfs `disable` file is w
 The hub's device and those files must therefore be writable by the user running HIL Lab.
 `hil init` prints the rule for your hub when one is needed. For the VL817 it is:
 
-```
+```udev
 # /etc/udev/rules.d/52-hillab-uhubctl.rules
 SUBSYSTEM=="usb", DRIVER=="usb", ATTR{idVendor}=="2109", ATTR{idProduct}=="2817|0817", MODE="0664", GROUP="dialout"
 SUBSYSTEM=="usb", DRIVER=="hub", ATTRS{idVendor}=="2109", ATTRS{idProduct}=="2817|0817", RUN+="/bin/sh -c \"chown -f root:dialout $sys$devpath/*-port*/disable; chmod -f 660 $sys$devpath/*-port*/disable\""
