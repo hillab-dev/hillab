@@ -39,6 +39,16 @@ If you can log in but nobody has given you a role, every page says "You don't ha
 with your login and a link to send to an admin. The link opens your entry on their Admin page.
 Once they've given you a role, choose **Check again**.
 
+## Take the tour
+
+The first time you open the dashboard in a browser, it offers a short tour of the Lab, Queue and Runs
+pages. It lights one part of the page at a time and says what it's for. The lit part works as usual,
+so you can try it: open a run, or type in the filter.
+
+Move with **Next** and **Back**, or the arrow keys. **End tour** or Escape leaves it at any step.
+To go on, or to take it again, choose **Continue the tour** or **Take the tour** in the user menu at
+the far right. In the same tab, the tour continues where you left it. In a new tab, it starts over.
+
 ## The pages
 
 ### Lab
@@ -318,8 +328,8 @@ keyboard, for a line on what it means.
 
 Your initial and login at the far right open the user menu. It shows who you're logged in as, and
 links to the [Admin page](#admin) if you may use it, to [Your tokens](#your-tokens) and to this
-documentation. It also has **Log out** and the theme, which follows your system or stays light or
-dark; your choice is kept in this browser. With an API token the menu shows the token's name, and
+documentation. It also has [the tour](#take-the-tour), **Log out** and the theme, which follows
+your system or stays light or dark; your choice is kept in this browser. With an API token the menu shows the token's name, and
 **Forget token** in place of **Log out**.
 
 ## Actions

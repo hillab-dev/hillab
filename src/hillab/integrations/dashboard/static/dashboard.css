@@ -29,7 +29,7 @@ td.made { min-width: 10em; }
 /* The skip link: an ink field over the header's left end, seen only while it has the focus */
 .skip { position: fixed; left: 0; top: 0; z-index: 30; transform: translateY(-100%); font: 700 14px/1 var(--font-text); padding: 21px var(--space-lg); background: var(--ink); color: var(--ground); text-decoration: none; }
 .skip:focus { transform: none; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 5px var(--aisle); }
-:root[data-out] #tabs { display: none; }  /* logged out, or no role: they lead nowhere */
+:root[data-out] #tabs, :root[data-out] #tour-start { display: none; }  /* logged out, or no role: they lead nowhere */
 
 /* Header: the aisle-yellow field, ink wordmark, tabs underlined in ink */
 .site-header { position: sticky; top: 0; z-index: 5; height: 56px; background: var(--header-bg); color: var(--header-ink);
@@ -73,8 +73,8 @@ body.stale #view { opacity: 0.55; transition: opacity var(--dur-state) var(--eas
 .account-panel > a { text-decoration: none; font-weight: 700; }
 .account-panel > a[aria-current] { background: var(--aisle); color: var(--on-aisle); }
 .account-panel .theme { justify-content: space-between; gap: var(--space-md); }
-.account-panel > #signout { background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; border-width: var(--hairline) 0 0; border-radius: 0; }
-.account-panel > #signout:hover { background: var(--aisle); color: var(--on-aisle); }
+.account-panel > button { background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; border-width: var(--hairline) 0 0; border-radius: 0; }
+.account-panel > button:hover { background: var(--aisle); color: var(--on-aisle); }
 .account-panel > :is(a, button):focus-visible { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 5px var(--aisle); }
 .linkish { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .linkish:hover { background: var(--aisle); color: var(--on-aisle); }
@@ -398,9 +398,22 @@ tr:has(.change) { background: var(--aisle-soft); }
 .site-footer .linkish { color: var(--ink-muted); font: var(--text-mono); font-size: 12px; }
 .site-footer .linkish:hover { color: var(--on-aisle); }
 .offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
-.toast { position: fixed; right: var(--space-xl); bottom: var(--space-xl); max-width: 460px; z-index: 10; background: var(--ink); color: var(--ground); padding: var(--space-md) var(--space-lg); font-size: 14px; border: var(--outline) solid var(--ink); }
+.toast { position: fixed; right: var(--space-xl); bottom: var(--space-xl); max-width: 460px; z-index: 18; background: var(--ink); color: var(--ground); padding: var(--space-md) var(--space-lg); font-size: 14px; border: var(--outline) solid var(--ink); }
 /* a refusal or an error: not a test failure, so ink, not failed-red (DESIGN.md's One Meaning Rule) */
 .toast.bad { background: var(--surface); color: var(--ink); border-color: var(--ink); font-weight: 700; }
+
+/* The tour: a scrim in four parts around what is lit, which stays in use; the focus ring's lines
+   around it (ink, then yellow: where you are, never a status) and a card. Under the tips and the toast. */
+.tour-scrim { position: fixed; z-index: 15; background: color-mix(in srgb, var(--on-aisle) 65%, transparent); }
+.tour-box { position: fixed; z-index: 16; pointer-events: none; border: var(--outline) solid var(--on-aisle); outline: var(--tape) solid var(--aisle); }
+.tour-card { position: fixed; z-index: 17; width: 380px; max-width: calc(100vw - 2 * var(--space-lg)); max-height: calc(100vh - 2 * var(--space-lg)); overflow: auto;
+  background: var(--surface); color: var(--ink); border: var(--outline) solid var(--ink); padding: var(--space-md) var(--space-lg) var(--space-lg); }
+.tour-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); margin-bottom: var(--space-sm); }
+.tour-head .linkish { padding: 6px var(--space-sm); margin: -6px calc(-1 * var(--space-sm)); }
+.tour-card h2, .tour-offer h2 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 var(--space-sm); }
+.tour-key { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-sm) var(--space-md); margin: 0 0 var(--space-md); }
+.tour-key dd { margin: 0; }
+.tour-offer { position: fixed; z-index: 9; left: var(--space-xl); bottom: var(--space-xl); width: 340px; margin: 0; padding-bottom: var(--space-lg); }
 
 /* The header keeps every tab in sight: the login's text goes first, then the tabs take a row */
 @media (max-width: 920px) {
@@ -462,6 +475,8 @@ tr:has(.change) { background: var(--aisle-soft); }
   .control select, #people-in { max-width: none; }
   .rows .control select { flex: 1 1 130px; }
   main { padding: var(--space-xl) var(--space-lg) var(--space-3xl); }
+  .tour-offer { left: 0; right: 0; bottom: 0; width: auto; border-width: var(--outline) 0 0; }
+  .tour-offer .btn { min-height: 44px; }
   .input { min-width: 0; width: 100%; }
   .filterbar .q, .filterbar .q .input { width: 100%; min-width: 0; }
   .lgraph { --trunk: off; }
@@ -474,6 +489,13 @@ tr:has(.change) { background: var(--aisle-soft); }
   .lanes { grid-template-columns: minmax(0, 1fr); }
   .lane { grid-template-columns: minmax(0, 1fr); padding: var(--space-md); }
   .lane-id { flex-wrap: wrap; white-space: normal; }
+}
+/* No room beside things: the tour's card is a sheet (tour.js asks the same) */
+@media (max-width: 640px), (max-height: 480px) {
+  .tour-card { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 60vh; border-width: var(--outline) 0 0; padding-bottom: 0; }
+  .tour-card > .row { position: sticky; bottom: 0; background: var(--surface); padding-block: var(--space-sm) var(--space-lg); }  /* in sight when the text scrolls */
+  .tour-card .btn { min-height: 44px; }
+  .tour-head .linkish { padding-block: 12px; margin-block: -12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .t-running, .flash { animation: none; }

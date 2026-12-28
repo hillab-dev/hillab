@@ -16,7 +16,8 @@
 <script src="/ui/static/tokens.js" defer></script>
 <script src="/ui/static/invites.js" defer></script>
 <script src="/ui/static/admin.js" defer></script>
-{% endif %}</head>
+{% endif %}<script src="/ui/static/tour.js" defer></script>
+</head>
 <body data-page="{{ page }}"{% if station %} data-station="{{ station }}"{% endif %}{% if equipment %} data-equipment="{{ equipment }}"{% endif %} data-report="{{ report }}"{% if login %} data-login="/auth/login"{% endif %}>
 <div hidden aria-hidden="true">{{ sprite|safe }}</div>
 <a id="skip" class="skip" href="#main">Skip to content</a>
@@ -38,6 +39,7 @@
         <a id="admin-link" href="/ui/admin"{% if page == "admin" %} aria-current="page"{% endif %} hidden>Admin</a>
         <a id="tokens-link" href="/ui/tokens"{% if page == "tokens" %} aria-current="page"{% endif %} hidden>Your tokens</a>
         <a href="https://hillab.run/docs/dashboard/" rel="noopener noreferrer">Documentation</a>
+        <button id="tour-start" type="button">Take the tour</button>
         <div class="theme" role="group" aria-labelledby="theme-label"><span id="theme-label">Theme</span><span class="seg">
           {% for key, label in (("auto", "Auto"), ("light", "Light"), ("dark", "Dark")) %}<button class="btn btn-small btn-secondary" type="button" data-choice="{{ key }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span></div>
         <button id="signout" type="button">Log out</button>

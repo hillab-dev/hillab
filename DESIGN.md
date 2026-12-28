@@ -205,6 +205,13 @@ components:
     rounded: "{rounded.none}"
     padding: 12px 16px
     width: 280px
+  tour-card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: 12px 16px 16px
+    width: 380px
   skip-link:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.ground}"
@@ -691,6 +698,8 @@ All components are standard web controls drawn in tape and ink. Live examples ar
 The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at 20px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. The focus ring inside the field is `on-primary` in both themes. When the coordinator serves the report, its header has a way back to the live dashboard: "Dashboard" with a left arrow, between the wordmark and the report's tabs, set apart by a 2px ink rule because it leaves the report. On a phone it sits on the wordmark's row. The live dashboard's header wraps to two rows under 760px: the wordmark, Live and the user menu, then the tabs.
 
 **User menu** (live dashboard): the header's last item. The button is a 26px square tile, a 2px ink outline on the yellow field with the person's initial in ink (never yellow on ink: an H would be the logo's forbidden form), then their login in label type and a chevron; under 920px the tile and chevron stand alone. A long login is cut with an ellipsis. An API token has a key in the tile, since it isn't a person. Hover, open and "you're on a page from this menu" take the tabs' 5px ink underline. The panel (`user-menu-panel`) hangs flush from the header's edge with a 2px ink outline and no shadow: the name and login, the places (Admin), the theme, then the way out, set apart by hairlines. A link to the documentation sits with the places. The page you're on is an aisle-yellow row, as in the docs navigation. Status and work tabs never go in it. Never fetch a provider's picture for the tile.
+
+**Tour** (live dashboard, `tour-card`): a walk through the pages, one thing lit at a time. A flat scrim, `on-primary` at 65% in both themes, covers everything else; the lit part keeps its colours and stays in use. Around it is a 2px ink line inside a 5px aisle-yellow band, in the focus ring's order: it says where you are. The card is a panel beside what is lit, never over it where there's room, and a sheet along the bottom edge in windows under 640px wide or 480px tall. It has "Tour · 3 of 7" in label type and "End tour" on one line, a Title heading, a few short sentences, then Back and Next. Seven steps at most, with `failed` and `broken` second: people leave a tour part-way. It moves from step to step without animation. It's offered once in a browser, by a panel in the bottom left corner that covers no more than itself; it never starts by itself. After that it's in the user menu.
 
 **Logged out**, the header keeps the wordmark and drops the tabs: they lead nowhere yet. The same goes for someone who has logged in and has no role.
 
