@@ -1,5 +1,6 @@
 ---
 description: Compare how HIL Lab builds, flashes and boots Zephyr, ESP-IDF and Yocto-based embedded Linux targets.
+title: Supported platforms for hardware-in-the-loop testing
 ---
 
 # Platforms

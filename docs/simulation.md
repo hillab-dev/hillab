@@ -1,5 +1,6 @@
 ---
 description: Run Zephyr tests on simulated boards with native_sim and BabbleSim, and drive several nodes from one test.
+title: Firmware simulation and multi-node tests
 ---
 
 # Simulation and multi-node tests

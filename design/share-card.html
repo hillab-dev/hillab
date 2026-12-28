@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- The picture that a shared link to hillab.run previews with (DESIGN.md, Logo). After a change,
+     draw it again:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+       --window-size=1200,630 --allow-file-access-from-files \
+       --screenshot="$PWD/design/logo/hillab-share.png" "file://$PWD/design/share-card.html" -->
+<meta charset="utf-8">
+<title>HIL Lab share card</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  html, body { margin: 0; }
+  body { box-sizing: border-box; width: 1200px; height: 630px; padding: 80px; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: space-between;
+    background: var(--aisle); color: var(--on-aisle); }
+  img { display: block; width: 354px; height: 60px; }
+  h1 { margin: 0; max-width: 1000px; font: var(--text-display-xl); font-size: 76px; font-stretch: 118%; text-wrap: balance; }
+  p { margin: 0; font: var(--text-body); font-size: 32px; }
+</style>
+<img src="logo/hillab-wordmark.svg" alt="HIL Lab">
+<h1>Hardware tests that know a bad cable from a bad&nbsp;commit.</h1>
+<p>Open-source hardware-in-the-loop testing for embedded systems</p>

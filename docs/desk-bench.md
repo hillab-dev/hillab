@@ -1,5 +1,6 @@
 ---
 description: Build a bench host that stays on, with switched USB power, spare boards, a canary on every station, and boards you can lease from your laptop.
+title: A hardware-in-the-loop bench on your desk
 ---
 
 # A bench on your desk

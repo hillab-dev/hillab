@@ -1,5 +1,6 @@
 ---
 description: Go from a bench that runs tests on request to a CI job that tests every push on real hardware, and choose where the coordinator lives.
+title: Run hardware tests from CI on your own bench
 ---
 
 # Your bench in CI
