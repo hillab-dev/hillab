@@ -185,7 +185,8 @@ precise, or that isn't on the console, can use calls that run on the agent: GPIO
 ## Workers
 
 A worker takes builds, test code and simulations off the coordinator. Say the coordinator is a
-small VM and Zephyr builds are slow there. Run a worker on a build server:
+small VM and Zephyr builds are slow there. Run a worker on a build server, or
+[on a cloud VM](cloud-workers.md):
 
 ```sh
 export HILLAB_AGENT_TOKEN=...      # an agent-scope token from the coordinator
