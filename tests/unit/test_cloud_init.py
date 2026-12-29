@@ -7,11 +7,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[2]
 TEXT = (ROOT / "deploy" / "cloud" / "cloud-init.yaml").read_text(encoding="utf-8")
-DOC = yaml.safe_load(TEXT)
+DOC = YAML(typ="safe").load(TEXT)
 FILES = {Path(f["path"]).name: f for f in DOC["write_files"]}
 
 
@@ -28,8 +28,8 @@ def test_the_script_parses():
 
 
 def test_the_override_fits_the_compose_file():
-    compose = yaml.safe_load((ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8"))
-    override = yaml.safe_load(FILES["compose.override.yaml"]["content"])
+    compose = YAML(typ="safe").load((ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8"))
+    override = YAML(typ="safe").load(FILES["compose.override.yaml"]["content"])
     assert set(override["services"]) <= set(compose["services"])
     # the script makes the files that the compose file's secrets name
     for secret in compose["secrets"].values():
@@ -37,7 +37,7 @@ def test_the_override_fits_the_compose_file():
 
 
 def test_the_coordinator_runs_no_jobs_and_uses_the_name_caddy_serves():
-    config = yaml.safe_load(FILES["config.yaml"]["content"])
+    config = YAML(typ="safe").load(FILES["config.yaml"]["content"])
     assert config["execution"]["local"] is False
     name = FILES["Caddyfile"]["content"].split(" {", 1)[0]
     assert config["report"]["url"] == f"https://{name}/report"
@@ -46,7 +46,7 @@ def test_the_coordinator_runs_no_jobs_and_uses_the_name_caddy_serves():
 def test_adding_a_login_needs_nothing_else_in_the_config():
     from hillab.home import Config
 
-    config = yaml.safe_load(FILES["config.yaml"]["content"])
+    config = YAML(typ="safe").load(FILES["config.yaml"]["content"])
     provider = {"name": "github", "kind": "github", "client_id": "x", "client_secret": "env:X"}
     config["auth"] = {
         "public_url": "https://ci.example.com",
