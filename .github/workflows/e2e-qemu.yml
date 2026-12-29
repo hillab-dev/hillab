@@ -18,7 +18,7 @@ jobs:
     outputs:
       run: ${{ steps.age.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: age
         run: |
           age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
@@ -39,14 +39,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: hillab
       # Zephyr's Python requirements build hidapi from source: it needs libusb headers and a
       # Python that has wheels for the rest (the runner's default may be too new).
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0-dev pkg-config
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Set up a Zephyr workspace and SDK
@@ -58,7 +58,7 @@ jobs:
           ccache-cache-key: ${{ runner.os }}
       - if: runner.os == 'Linux' # on macOS the action above installs QEMU
         run: sudo apt-get install -y qemu-system-arm
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - working-directory: hillab
         run: |
           uv sync --group dev
@@ -82,8 +82,8 @@ jobs:
     timeout-minutes: 30
     container: espressif/idf:v6.1.1 # has ESP-IDF and Espressif's QEMU
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --group dev
       - run: uv run pytest -m e2e_qemu -v -s tests/e2e_qemu/test_esp_idf_e2e.py
 
@@ -93,8 +93,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Make room for the build, and let bitbake use user namespaces
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
