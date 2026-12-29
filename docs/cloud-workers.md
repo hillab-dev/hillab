@@ -37,7 +37,8 @@ Start there, and change the size once you've seen your own builds run:
   [asks for](https://docs.yoctoproject.org/ref-manual/system-requirements.html) 140 GB of free disk for one
   basic image, and more for several.
 
-Choose x86-64. BabbleSim and the 32-bit `native_sim` don't run on Arm.
+Choose x86-64. BabbleSim and the 32-bit `native_sim` don't run on Arm. For those tests the coordinator has to
+be x86-64 Linux too, because it checks them against its own system before a run starts.
 
 If the worker runs test code for boards, pick a region near the coordinator. The board's console and every
 command to it pass through there.

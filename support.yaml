@@ -138,7 +138,7 @@ untested:
   - { area: Login, what: "Google and Microsoft Entra ID with real accounts (tested against stand-ins)" }
   - { area: CI, what: "GitLab CI on GitLab itself (the job's command was tested in the same image)" }
   - { area: Tailscale, what: "Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules" }
-  - { area: Cloud workers, what: "The commands that create the VM at each provider; the setup file on x86; Yocto builds and tests on boards on a worker made from it" }
+  - { area: Cloud workers, what: "The commands that create the VM at providers other than Hetzner; Yocto builds and tests on boards on a worker made from it" }
   - { area: Host management, what: "The Ansible playbooks with real boards, on Debian or on a Raspberry Pi; Balena; NetBird" }
   - { area: Storage, what: "Record mirrors on S3 servers other than RustFS; PostgreSQL versions other than 16" }
 
@@ -163,7 +163,9 @@ evidence:
     what: >-
       Local Ubuntu 24.04 arm64 VMs (Multipass): first boot without errors, then `hillab-join` and jobs
       from a coordinator on another machine. Zephyr v4.5.0 downloaded by the worker, a build and QEMU
-      tests for qemu_cortex_m3, Twister on native_sim/native/64, and ESP-IDF v6.1 builds for esp32c3
+      tests for qemu_cortex_m3, Twister on native_sim/native/64, and ESP-IDF v6.1 builds for esp32c3.
+      Then a Hetzner cpx32 (x86) made with the page's commands: first boot, `hillab-join`, the same
+      Zephyr jobs, Twister on the 32-bit native_sim, and the BabbleSim tests of examples/ble-link
   - on: Linux bench hosts
     what: >-
       Raspberry Pi 4 (Debian 13), Orange Pi 5 and an x86 Beelink mini PC (Ubuntu 26.04), as

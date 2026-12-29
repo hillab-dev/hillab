@@ -197,8 +197,9 @@ as above, create the VM with one of these, then add the DNS record.
 
     `hcloud` needs an API token with **Read & Write** permission, from **Security**, **API tokens** in
     your project. `hcloud context create hillab` asks for it. `hcloud server-type list` shows the other
-    types: pick one with 2 GB of memory or more, x86 or Arm. Types can be out of stock in a location, and
-    `hcloud server-type describe cpx12` shows where one is available.
+    types: pick one with 2 GB of memory or more. An Arm one works too, unless you run BabbleSim or 32-bit
+    `native_sim` tests: the coordinator refuses those on Arm, even if a worker could run them. Types can be out
+    of stock in a location, and `hcloud server-type describe cpx12` shows where one is available.
 
 The rest of this page logs in as `root`. Where the VM gives you another user, run `sudo -i` after you
 log in.
