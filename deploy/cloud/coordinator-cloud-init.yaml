@@ -62,7 +62,7 @@ write_files:
       umask 077
       if [ ! -f compose.yaml ]; then
         curl -fsSL --retry 5 --retry-all-errors -o compose.yaml.part \
-          https://raw.githubusercontent.com/hillab-dev/hillab/v0.24.2/deploy/compose.yaml
+          https://raw.githubusercontent.com/hillab-dev/hillab/v0.24.3/deploy/compose.yaml
         mv compose.yaml.part compose.yaml
       fi
       if [ ! -f pg_password ]; then
