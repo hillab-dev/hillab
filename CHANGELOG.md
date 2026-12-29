@@ -9,6 +9,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - One cloud-init file sets up a coordinator on a cloud VM, and another sets up a worker.
   [HIL Lab in the cloud](https://hillab.run/docs/cloud/) helps you choose, and has the steps for
   DigitalOcean, AWS, Google Cloud, Azure and Hetzner.
+- Login with Google and Microsoft Entra ID has been tested with real accounts, except for
+  [some setups](https://hillab.run/docs/platform-support/#untested).
 
 ## 0.24.2 (a sandboxed test can tell that a board didn't boot)
 

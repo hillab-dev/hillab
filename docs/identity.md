@@ -53,7 +53,7 @@ the request.
 
 A provider's `kind` is `github`, `google`, `entra` or `oidc`. GitLab, Okta, Keycloak and most
 other identity services speak OpenID Connect, so use `oidc` for them. The kinds differ in which
-allow-list entries they accept. The `google` and `entra` kinds are
+allow-list entries they accept. Some setups of the `google` and `entra` kinds are
 [untested with real accounts](platform-support.md#untested).
 
 ### The allow-list
@@ -100,7 +100,10 @@ teams. For GitHub Enterprise, set `web:` and `api:` to your server's addresses.
       allow: { domains: [acme.com] }
 ```
 
-1. In the Google Cloud console, create an OAuth client of type "Web application".
+1. In the Google Cloud console, set up the OAuth app and create a client of type "Web application".
+   For the audience, choose Internal if the project belongs to your organization. Google then lets in
+   nobody from outside it, even with an [invitation](#invitations). An External app in testing lets in
+   only the test users you list, and warns them that Google hasn't verified it.
 2. Add `<public_url>/auth/callback/<name>` as an authorized redirect URI, for example
    `https://ci.example.com/auth/callback/google`.
 3. Put the client id in the config and the client secret in the environment.
@@ -133,9 +136,10 @@ group matches. To use groups:
    `allow.groups` and `google:@acme.com/firmware` as a role's subject.
 
 HIL Lab reads the groups with the person's own access, at login, and doesn't keep the access
-token. Google lists nested groups only for Workspace Enterprise Standard, Enterprise Plus and
-Enterprise for Education, and for Cloud Identity Premium. It also refuses if the person can't see
-the members of one of their groups. HIL Lab then asks for the groups the person is directly in.
+token. That includes nested groups, which Google documents only for Workspace Enterprise Standard,
+Enterprise Plus and Enterprise for Education, and for Cloud Identity Premium. Other editions may get
+them too, but don't count on it. Google also refuses if the person can't see the members of one of
+their groups. When it refuses, HIL Lab asks for the groups the person is directly in.
 Google leaves out the ones whose members they can't see, so some may be missing.
 
 ### Microsoft Entra ID
@@ -152,9 +156,14 @@ Google leaves out the ones whose members they can't see, so some may be missing.
 1. In the Entra admin center, register an application for accounts in your organization only.
 2. Add `<public_url>/auth/callback/<name>` as a redirect URI of the "Web" platform, for example
    `https://ci.example.com/auth/callback/entra`.
-3. Create a client secret and put its value in the environment.
+3. Create a client secret and put its value in the environment. It has an end date, after which
+   nobody can log in through Entra, so replace it before then and restart the coordinator.
 4. For groups, open "Token configuration", choose "Add groups claim", and send the Group ID. In a
    large organization, choose "Groups assigned to the application" and assign the ones you use.
+
+The first time someone logs in, Microsoft may ask them to let the application sign them in and read
+their profile. An Entra admin can accept for the whole organization instead. If your tenant doesn't
+let people accept for themselves, an admin has to.
 
 `tenant` must be your own tenant's id. `common`, `organizations` and `consumers` are config errors,
 because they let in accounts from outside your organization. Guests in your tenant can
