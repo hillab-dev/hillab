@@ -27,6 +27,8 @@ hooks:
   - docs/hooks/tables.py
   # Marks the command on each shell line, and names two languages Pygments lacks.
   - docs/hooks/shell_commands.py
+  # The sitemap's dates: when each page last changed in git, not when the site was built.
+  - docs/hooks/page_dates.py
 extra_css:
   - assets/design/tokens.css
   - assets/design/glyphs.css

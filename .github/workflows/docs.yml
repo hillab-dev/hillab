@@ -43,6 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # docs/hooks/page_dates.py dates each page from its history
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"

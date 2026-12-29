@@ -1,5 +1,6 @@
 ---
 description: Build, flash and test ESP-IDF projects with HIL Lab, on real boards and in QEMU, including Unity test apps.
+title: Hardware-in-the-loop testing for ESP-IDF
 ---
 
 # ESP-IDF

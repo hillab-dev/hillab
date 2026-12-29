@@ -1,5 +1,6 @@
 ---
 description: Keep running hardware tests in your own CI, and import their JUnit files for history, flaky test detection, reports and a gate.
+title: Bring hardware test results from your CI
 ---
 
 # Bring results from your CI

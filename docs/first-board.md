@@ -1,5 +1,6 @@
 ---
 description: Plug one board into your own machine, describe it in an inventory, and run your first test on real hardware.
+title: Add your first board to a hardware test bench
 ---
 
 # Add your first board

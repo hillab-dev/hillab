@@ -1,5 +1,6 @@
 ---
 description: Install HIL Lab and run your first firmware test in an emulator on your laptop, with no board.
+title: Try hardware-in-the-loop testing with no hardware
 ---
 
 # Try it, no hardware

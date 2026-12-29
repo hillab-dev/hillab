@@ -1,5 +1,6 @@
 ---
 description: Build, flash and test Zephyr apps with west and HIL Lab, on real boards, in QEMU, on native_sim and on BabbleSim.
+title: Hardware-in-the-loop testing for Zephyr
 ---
 
 # Zephyr

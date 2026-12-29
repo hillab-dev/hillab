@@ -1,5 +1,6 @@
 ---
 description: Choose a setup guide for HIL Lab, from trying it with no hardware to a lab shared by several teams or sites.
+title: Hardware-in-the-loop setup guides
 ---
 
 # Guides

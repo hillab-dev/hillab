@@ -1,5 +1,6 @@
 ---
 description: Grow one coordinator and bench into a lab that several teams or sites share, with roles, secrets, an audit log and backups.
+title: A shared hardware test lab for a team or several sites
 ---
 
 # A team or multi-site lab
