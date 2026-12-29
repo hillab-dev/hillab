@@ -53,7 +53,7 @@ the request.
 
 A provider's `kind` is `github`, `google`, `entra` or `oidc`. GitLab, Okta, Keycloak and most
 other identity services speak OpenID Connect, so use `oidc` for them. The kinds differ in which
-allow-list entries they accept. The `google` kind, and some setups of the `entra` kind, are
+allow-list entries they accept. Some setups of the `google` and `entra` kinds are
 [untested with real accounts](platform-support.md#untested).
 
 ### The allow-list
@@ -100,7 +100,10 @@ teams. For GitHub Enterprise, set `web:` and `api:` to your server's addresses.
       allow: { domains: [acme.com] }
 ```
 
-1. In the Google Cloud console, create an OAuth client of type "Web application".
+1. In the Google Cloud console, set up the OAuth app and create a client of type "Web application".
+   For the audience, choose Internal if the project belongs to your organization. Google then lets in
+   nobody from outside it, even with an [invitation](#invitations). An External app in testing lets in
+   only the test users you list, and warns them that Google hasn't verified it.
 2. Add `<public_url>/auth/callback/<name>` as an authorized redirect URI, for example
    `https://ci.example.com/auth/callback/google`.
 3. Put the client id in the config and the client secret in the environment.
@@ -133,9 +136,10 @@ group matches. To use groups:
    `allow.groups` and `google:@acme.com/firmware` as a role's subject.
 
 HIL Lab reads the groups with the person's own access, at login, and doesn't keep the access
-token. Google lists nested groups only for Workspace Enterprise Standard, Enterprise Plus and
-Enterprise for Education, and for Cloud Identity Premium. It also refuses if the person can't see
-the members of one of their groups. HIL Lab then asks for the groups the person is directly in.
+token. That includes nested groups, which Google documents only for Workspace Enterprise Standard,
+Enterprise Plus and Enterprise for Education, and for Cloud Identity Premium. Other editions may get
+them too, but don't count on it. Google also refuses if the person can't see the members of one of
+their groups. When it refuses, HIL Lab asks for the groups the person is directly in.
 Google leaves out the ones whose members they can't see, so some may be missing.
 
 ### Microsoft Entra ID

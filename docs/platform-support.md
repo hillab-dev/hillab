@@ -132,7 +132,7 @@ If you run one of these, [tell us](https://github.com/hillab-dev/hillab/issues) 
 | ESP-IDF | ESP-IDF installed with `eim` on Linux and macOS |
 | Linux boards | barebox; the NetworkManager and ifupdown settings for a board's USB link |
 | Shared equipment | A hub replugged on a Mac, or a Shelly plug that lost its power, coming back by itself |
-| Login | Google with real accounts (tested against a stand-in); Microsoft Entra ID with `allow.domains`, and with accounts made in the tenant instead of invited from outside |
+| Login | Google when it doesn't give all of a person's groups, or they decline to share them; Microsoft Entra ID with `allow.domains`, and with accounts made in the tenant instead of invited from outside |
 | CI | GitLab CI on GitLab itself (the job's command was tested in the same image) |
 | Tailscale | Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules |
 | Cloud workers | The commands that create the VM at providers other than Hetzner; Yocto builds and tests on boards on a worker made from it |

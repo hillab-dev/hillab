@@ -135,7 +135,7 @@ untested:
   - { area: ESP-IDF, what: "ESP-IDF installed with `eim` on Linux and macOS" }
   - { area: Linux boards, what: "barebox; the NetworkManager and ifupdown settings for a board's USB link" }
   - { area: Shared equipment, what: "A hub replugged on a Mac, or a Shelly plug that lost its power, coming back by itself" }
-  - { area: Login, what: "Google with real accounts (tested against a stand-in); Microsoft Entra ID with `allow.domains`, and with accounts made in the tenant instead of invited from outside" }
+  - { area: Login, what: "Google when it doesn't give all of a person's groups, or they decline to share them; Microsoft Entra ID with `allow.domains`, and with accounts made in the tenant instead of invited from outside" }
   - { area: CI, what: "GitLab CI on GitLab itself (the job's command was tested in the same image)" }
   - { area: Tailscale, what: "Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules" }
   - { area: Cloud workers, what: "The commands that create the VM at providers other than Hetzner; Yocto builds and tests on boards on a worker made from it" }
@@ -278,6 +278,15 @@ evidence:
       role given to a group, `hil login`, and suspending. With 207 memberships, all were read through
       Microsoft Graph. Not tried: https, `allow.domains`, `allow.users` with an Object ID, a second
       account
+  - on: Login with Google
+    date: 2026-12-29
+    what: >-
+      hillab 0.24.2 on a MacBook, public_url http://localhost, an External OAuth app in testing, and a
+      new Cloud Identity Free organization with one account, its administrator. Let in by domain, by
+      group and by address; refused when only another domain was allowed, and a Gmail account when only
+      the organization was. A role given to a group, `hil login`, and suspending. Google listed a
+      group the account was in only through another group. Not tried: https, a paid edition, the
+      fallback to direct groups, declining the groups scope, a second account in the organization
   - on: Ansible playbooks
     what: >-
       Both, with ansible-core 2.21 and HIL Lab 0.19.0, on two Ubuntu 24.04 virtual machines with
