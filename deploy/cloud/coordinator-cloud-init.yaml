@@ -1,10 +1,10 @@
 #cloud-config
 # A coordinator on a cloud VM: HIL Lab, PostgreSQL and Caddy, from deploy/compose.yaml.
-# See docs/cloud.md. For Ubuntu 24.04 on any cloud that takes cloud-init user data.
+# See docs/cloud-coordinator.md. For Ubuntu 24.04 on any cloud that takes cloud-init user data.
 #
 # Replace ci.example.com with your own name before you create the VM:
 #
-#   sed -i.bak 's/ci\.example\.com/ci.acme.example/' cloud-init.yaml
+#   sed -i.bak 's/ci\.example\.com/ci.acme.example/' coordinator-cloud-init.yaml
 #
 # Don't put secrets in this file: anything on the VM can read its user data. The database's
 # password is made on the VM, and other secrets go in /srv/hillab/hillab.env there.

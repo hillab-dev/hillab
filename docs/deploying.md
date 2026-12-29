@@ -90,7 +90,7 @@ the API on a private name that answers 404 outside the private address ranges. T
 must be readable by each container's user: `chown 10001:10001 index_url` and
 `chown 999:999 pg_password` (postgres's uid), both mode 0600. The file's header lists every step.
 
-[Deploying to the cloud](cloud.md) runs the same file on a new cloud VM and does these steps for you.
+[Coordinator in the cloud](cloud-coordinator.md) runs the same file on a new cloud VM and does these steps for you.
 
 ## How big a machine {#sizing}
 
@@ -115,6 +115,7 @@ total. Records and logs stay until you remove them.
 there. Several workers share the builds and the tests on boards, also those of one repo. A Yocto
 build and its tests stay on one worker, and so do the simulations of a build
 ([tests on a worker](remote-agent.md#tests-on-a-worker)), so size a worker for those.
+[Workers in the cloud](cloud-workers.md#sizing) suggests sizes.
 
 ## A system service
 

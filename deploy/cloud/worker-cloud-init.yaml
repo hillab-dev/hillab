@@ -1,0 +1,78 @@
+#cloud-config
+# A worker on a cloud VM: it takes Zephyr builds and simulated tests from a coordinator.
+# See docs/cloud-workers.md. For Ubuntu 24.04 on any cloud that takes cloud-init user data.
+#
+# Replace ci.example.com with your coordinator's name before you create the VM:
+#
+#   sed -i.bak 's/ci\.example\.com/ci.acme.example/' worker-cloud-init.yaml
+#
+# Don't put the worker's token in this file: every job on the VM can read its user data. Once the
+# VM is up, run hillab-join on it, which asks for the token and starts the worker.
+
+package_update: true
+# What a Zephyr build needs from the system. The worker downloads Zephyr and its SDK itself, for
+# the version each plan names. QEMU is for emulated tests.
+packages: [ccache, cmake, device-tree-compiler, file, g++, gcc, git, gperf, libmagic1t64, make,
+  ninja-build, python3-dev, python3-venv, qemu-system-arm, qemu-system-misc, qemu-system-x86,
+  wget, xz-utils]
+
+write_files:
+  # The worker's configuration. After a change here: systemctl restart hillab-worker
+  - path: /var/lib/hillab/config.yaml
+    content: |
+      agent:
+        coordinator: https://ci.example.com
+        builds: [zephyr]     # also: esp-idf, yocto, command
+        runs: [sims]         # tests on boards stay with the bench's agent. To take them too: [sims, tests]
+      builds:
+        at_once: 1           # each build uses every CPU
+
+  - path: /etc/systemd/system/hillab-worker.service
+    content: |
+      [Unit]
+      Description=HIL Lab worker
+      Documentation=https://hillab.run/docs/cloud-workers/
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      User=hillab
+      Environment=HILLAB_HOME=/var/lib/hillab
+      Environment=PATH=/opt/hillab/bin:/opt/west/bin:/usr/local/bin:/usr/bin:/bin
+      EnvironmentFile=/etc/hillab/worker.env
+      ExecStart=/opt/hillab/bin/hillab worker
+      Restart=always
+      RestartSec=10s
+      TimeoutStopSec=60
+      KillMode=mixed
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /usr/local/sbin/hillab-join
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      # Saves the worker's token, where only root can read it, and starts the worker.
+      set -eu
+      printf 'Token: ' >&2
+      if [ -t 0 ]; then stty -echo; trap 'stty echo' EXIT; fi
+      read -r token
+      echo >&2
+      umask 077
+      mkdir -p /etc/hillab
+      printf 'HILLAB_AGENT_TOKEN=%s\n' "$token" >/etc/hillab/worker.env
+      systemctl enable hillab-worker
+      systemctl restart hillab-worker
+
+runcmd:
+  # 32-bit native_sim, on x86 only
+  - '[ "$(dpkg --print-architecture)" != amd64 ] || apt-get install -y gcc-multilib g++-multilib'
+  - useradd --system --home-dir /var/lib/hillab --shell /usr/sbin/nologin hillab
+  - chown -R hillab:hillab /var/lib/hillab
+  - python3 -m venv /opt/hillab
+  - /opt/hillab/bin/pip install -q "hillab==0.24.2"
+  # The worker makes its first Zephyr workspace, installs the SDK and starts Twister with this west,
+  # which needs Zephyr's Python modules. Each workspace's builds use modules of their own
+  - python3 -m venv /opt/west
+  - /opt/west/bin/pip install -q west -r https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/v4.5.0/scripts/requirements.txt

@@ -1,4 +1,5 @@
-"""deploy/cloud/cloud-init.yaml: what a new cloud VM starts from (docs/cloud.md)."""
+"""deploy/cloud/coordinator-cloud-init.yaml: what a new cloud coordinator starts from
+(docs/cloud-coordinator.md)."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import pytest
 from ruamel.yaml import YAML
 
 ROOT = Path(__file__).resolve().parents[2]
-TEXT = (ROOT / "deploy" / "cloud" / "cloud-init.yaml").read_text(encoding="utf-8")
+TEXT = (ROOT / "deploy" / "cloud" / "coordinator-cloud-init.yaml").read_text(encoding="utf-8")
 DOC = YAML(typ="safe").load(TEXT)
 FILES = {Path(f["path"]).name: f for f in DOC["write_files"]}
 

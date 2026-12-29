@@ -6,9 +6,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 - The dashboard has a [tour](https://hillab.run/docs/dashboard/#take-the-tour) of its pages. It's
   offered once in each browser, can be left at any step, and is always in the user menu.
-- One cloud-init file sets up a coordinator on a cloud VM.
-  [Deploying to the cloud](https://hillab.run/docs/cloud/) has the steps for DigitalOcean, AWS,
-  Google Cloud, Azure and Hetzner.
+- One cloud-init file sets up a coordinator on a cloud VM, and another sets up a worker.
+  [HIL Lab in the cloud](https://hillab.run/docs/cloud/) helps you choose, and has the steps for
+  DigitalOcean, AWS, Google Cloud, Azure and Hetzner.
 
 ## 0.24.2 (a sandboxed test can tell that a board didn't boot)
 
