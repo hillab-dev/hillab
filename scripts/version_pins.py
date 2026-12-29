@@ -20,6 +20,7 @@ PINS = [
     (re.compile(rf"(\bhillab(?:\[[\w,-]+\])?==)({FULL})\b"), True),
     (re.compile(rf"(\bhillab_version: \")({FULL})\b"), True),
     (re.compile(rf"(\bhillab-dev/hillab:)({SHORT})\b(?!\.)"), False),
+    (re.compile(rf"(\bhillab-dev/hillab/v)({FULL})\b"), True),
     (re.compile(rf"(a version, such as :)({SHORT})\b(?!\.)"), False),
 ]
 

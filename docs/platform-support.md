@@ -136,6 +136,7 @@ If you run one of these, [tell us](https://github.com/hillab-dev/hillab/issues) 
 | CI | GitLab CI on GitLab itself (the job's command was tested in the same image) |
 | Tailscale | Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules |
 | Host management | The Ansible playbooks with real boards, on Debian or on a Raspberry Pi; Balena; NetBird |
+| Cloud | The cloud-init file on Hetzner, AWS or Google Cloud (tested on DigitalOcean) |
 | Storage | Record mirrors on S3 servers other than RustFS; PostgreSQL versions other than 16 |
 
 <!-- /support:untested -->

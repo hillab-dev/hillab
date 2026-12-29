@@ -21,12 +21,14 @@ def test_every_kind_of_pin_moves_and_nothing_else_does():
         'uvx hillab@0.9.0 submit; pip install "hillab[hardware]==0.9.0" hillab==0.9.0\n'
         'hillab_version: "0.9.0"\n'
         "ghcr.io/hillab-dev/hillab:0.9 and :latest  # better: a version, such as :0.9\n"
+        "raw.githubusercontent.com/hillab-dev/hillab/v0.9.0/deploy/compose.yaml\n"
         "ghcr.io/hillab-dev/hillab:0.9.1, hillab 0.9.0 added this, numpy==0.9.0\n"
     )
     assert pins.moved(old, "1.2.3") == (
         'uvx hillab@1.2.3 submit; pip install "hillab[hardware]==1.2.3" hillab==1.2.3\n'
         'hillab_version: "1.2.3"\n'
         "ghcr.io/hillab-dev/hillab:1.2 and :latest  # better: a version, such as :1.2\n"
+        "raw.githubusercontent.com/hillab-dev/hillab/v1.2.3/deploy/compose.yaml\n"
         "ghcr.io/hillab-dev/hillab:0.9.1, hillab 0.9.0 added this, numpy==0.9.0\n"
     )
 
