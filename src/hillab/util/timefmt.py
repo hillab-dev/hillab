@@ -21,9 +21,8 @@ def parse_duration(value: str | int | float) -> float:
     if re.fullmatch(r"\d+(?:\.\d+)?", text):
         return float(text)
     pos, total = 0, 0.0
-    for m in _DURATION_RE.finditer(text):
-        if m.start() != pos:
-            break
+    # match at ``pos`` only: a search tries every start, quadratic on a long run of digits
+    while m := _DURATION_RE.match(text, pos):
         total += float(m.group(1)) * _UNIT_SECONDS[m.group(2)]
         pos = m.end()
     if pos != len(text) or not text:

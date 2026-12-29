@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -21,6 +23,14 @@ def test_parse_duration(text, seconds):
 def test_parse_duration_rejects(bad):
     with pytest.raises(ValueError):
         parse_duration(bad)
+
+
+def test_parse_duration_is_linear_on_a_long_run_of_digits():
+    # API callers send these; quadratic time here took seconds and held up every other thread
+    start = time.process_time()
+    with pytest.raises(ValueError):
+        parse_duration("0" * 20_000 + "x")
+    assert time.process_time() - start < 1
 
 
 @given(st.integers(min_value=0, max_value=10**6))

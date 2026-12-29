@@ -7,6 +7,9 @@ on:
     - cron: "0 4 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   changed:
     # Nightly only if main changed in the last day; on demand always.

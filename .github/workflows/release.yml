@@ -10,6 +10,9 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
 jobs:
   # A release is cut only from a commit that passes all of `ci` (0.5.0 was tagged on a red
   # commit): this runs it on the tagged commit, macOS included, whatever main's runs skipped.
