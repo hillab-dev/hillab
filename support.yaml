@@ -276,8 +276,8 @@ evidence:
       Administrator. Let in by group, and by email once the app sent email and xms_edov; refused by
       email without them, and when only another group was allowed. No role, an admin by Object ID, a
       role given to a group, `hil login`, and suspending. With 207 memberships, all were read through
-      Microsoft Graph. Not tried: https, `allow.domains`, `allow.users` with an Object ID, a second
-      account
+      Microsoft Graph. Then the same account on a Linux coordinator over https, behind a reverse
+      proxy, let in by its Object ID in `allow.users`. Not tried: `allow.domains`, a second account
   - on: Login with Google
     date: 2026-12-29
     what: >-
@@ -285,8 +285,9 @@ evidence:
       new Cloud Identity Free organization with one account, its administrator. Let in by domain, by
       group and by address; refused when only another domain was allowed, and a Gmail account when only
       the organization was. A role given to a group, `hil login`, and suspending. Google listed a
-      group the account was in only through another group. Not tried: https, a paid edition, the
-      fallback to direct groups, declining the groups scope, a second account in the organization
+      group the account was in only through another group. Then the same account on a Linux coordinator
+      over https, behind a reverse proxy, let in by domain. Not tried: a paid edition, the fallback to
+      direct groups, declining the groups scope, a second account in the organization
   - on: Ansible playbooks
     what: >-
       Both, with ansible-core 2.21 and HIL Lab 0.19.0, on two Ubuntu 24.04 virtual machines with
