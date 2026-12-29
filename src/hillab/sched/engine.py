@@ -331,10 +331,10 @@ class Engine:
                 # a container build's tools are its image's (a sandboxed one's too)
                 if b.command is None and b.id in selected and b.id in host_builds:
                     systems.setdefault(system_for(b).name, []).append(b)
-            for builds in systems.values():
-                if all(b.id in resolution.env_vars for b in builds):
+            for group in systems.values():
+                if all(b.id in resolution.env_vars for b in group):
                     continue  # an environment was chosen for each: nothing to find
-                problem = system_for(builds[0]).preflight(lp.root)
+                problem = system_for(group[0]).preflight(lp.root)
                 if problem:
                     raise RunError(problem)
         return provenance, resolution
