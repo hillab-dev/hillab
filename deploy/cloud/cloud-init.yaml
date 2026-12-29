@@ -1,0 +1,85 @@
+#cloud-config
+# A coordinator on a cloud VM: HIL Lab, PostgreSQL and Caddy, from deploy/compose.yaml.
+# See docs/cloud.md. For Ubuntu 24.04 on any cloud that takes cloud-init user data.
+#
+# Replace ci.example.com with your own name before you create the VM:
+#
+#   sed -i.bak 's/ci\.example\.com/ci.acme.example/' cloud-init.yaml
+#
+# Don't put secrets in this file: anything on the VM can read its user data. The database's
+# password is made on the VM, and other secrets go in /srv/hillab/hillab.env there.
+
+package_update: true
+packages: [curl, docker.io, docker-compose-v2]
+
+write_files:
+  # The whole API is public on this name, for agents and CI on the internet: every request needs
+  # a token or a login, except the few routes that docs/deploying.md lists.
+  - path: /srv/hillab/Caddyfile
+    content: |
+      ci.example.com {
+      	reverse_proxy hillab:8470 {
+      		# a reload of this file leaves agents' tunnels open for running jobs
+      		stream_close_delay 1h
+      	}
+      }
+
+  # The coordinator's configuration. After a change here, run /srv/hillab/apply.
+  - path: /srv/hillab/config.yaml
+    permissions: "0600"
+    content: |
+      execution:
+        local: false     # jobs run on workers and agents, never on this VM
+      api:
+        listen: 0.0.0.0:8470     # inside the container; only Caddy reaches it
+      report:
+        url: https://ci.example.com/report
+      repos: []
+      #  - url: https://github.com/acme/fw.git
+      #    plan: hillab.yaml
+
+  # KEY=value lines for the coordinator, such as secrets that config.yaml names as env:KEY.
+  - path: /srv/hillab/hillab.env
+    permissions: "0600"
+    content: |
+      # KEY=value
+
+  # What differs from deploy/compose.yaml. Compose reads both files.
+  - path: /srv/hillab/compose.override.yaml
+    content: |
+      services:
+        hillab:
+          image: ghcr.io/hillab-dev/hillab:0.24
+          env_file: [hillab.env]
+
+  - path: /srv/hillab/apply
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      # Starts the coordinator, or restarts it with the config.yaml and hillab.env in this folder.
+      set -eu
+      cd /srv/hillab
+      umask 077
+      if [ ! -f compose.yaml ]; then
+        curl -fsSL --retry 5 --retry-all-errors -o compose.yaml.part \
+          https://raw.githubusercontent.com/hillab-dev/hillab/v0.24.2/deploy/compose.yaml
+        mv compose.yaml.part compose.yaml
+      fi
+      if [ ! -f pg_password ]; then
+        pass=$(openssl rand -hex 24)
+        printf 'postgresql+psycopg://hillab:%s@postgres:5432/hillab\n' "$pass" >index_url
+        printf '%s\n' "$pass" >pg_password
+      fi
+      chown 10001:10001 index_url    # the coordinator image's user
+      chown 999:999 pg_password      # the postgres image's user
+      # config.yaml lives in the coordinator's volume, so that its backups have it
+      docker compose run --rm --no-deps -T -u 0 --entrypoint sh hillab -c '
+        umask 077
+        cat >config.yaml.part
+        chown 10001:10001 config.yaml.part
+        mv config.yaml.part config.yaml' <config.yaml
+      docker compose up -d --force-recreate hillab
+      docker compose up -d
+
+runcmd:
+  - /srv/hillab/apply

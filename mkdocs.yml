@@ -82,6 +82,7 @@ nav:
       - Remote stations and workers: remote-agent.md
       - The live dashboard: dashboard.md
       - Deploying a coordinator: deploying.md
+      - Deploying to the cloud: cloud.md
       - Storage and backups: storage.md
       - Security: security.md
       - Logging in and roles: identity.md
@@ -159,6 +160,7 @@ plugins:
           - remote-agent.md
           - dashboard.md
           - deploying.md
+          - cloud.md
           - storage.md
           - security.md
           - identity.md

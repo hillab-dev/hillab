@@ -144,6 +144,20 @@ untested:
 # Where the statuses come from. Records of one run on one machine: they aren't published, and
 # nothing in the docs should quote them as what a reader will see.
 evidence:
+  - on: The cloud-init file for a coordinator
+    what: >-
+      A local Ubuntu 24.04 arm64 VM (Multipass, 1 CPU, 2 GB) with Caddy's own CA: first boot, a
+      worker over https, a changed config, backup, restore and a reboot. Then a DigitalOcean VM
+      (1 CPU, 2 GB) made with the page's commands: a Let's Encrypt certificate, the firewall, a
+      worker from another network, backup, restore and a reboot. DNS was an sslip.io name, so
+      not a domain of our own. The browser steps too, with a DNS record made in the browser and one
+      made with `doctl`, and the steps for a name without a domain. Then AWS (t3.small, us-east-2) the same way, with
+      an Elastic IP: a stop and start, and a restore on a second VM that took over the address.
+      Then Hetzner the same way: cx23 (x86) with a reboot, cpx12 for a first boot, and a restore on a cax11 (Arm).
+      Then Google Cloud the same way, in a new project: e2-small, and a restore on a second VM that
+      took over the address and was rebooted. Then Azure the same way, in a new subscription:
+      Standard_D2als_v6 (Standard_B2als_v2 had no quota), and a restore on a second VM that took over
+      the address and was stopped and started
   - on: Linux bench hosts
     what: >-
       Raspberry Pi 4 (Debian 13), Orange Pi 5 and an x86 Beelink mini PC (Ubuntu 26.04), as

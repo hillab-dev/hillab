@@ -95,6 +95,8 @@ calls its API. The three layouts differ in who must reach whom.
     --8<-- "docs/diagrams/ci-on-vps.html"
     </figure>
 
+    [Deploying to the cloud](cloud.md) sets up such a VPS from one file.
+
     This is the layout where `execution.local: false` matters. See
     [no toolchains on the coordinator](#no-toolchains-on-the-coordinator) below.
 

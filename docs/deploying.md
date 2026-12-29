@@ -90,6 +90,8 @@ the API on a private name that answers 404 outside the private address ranges. T
 must be readable by each container's user: `chown 10001:10001 index_url` and
 `chown 999:999 pg_password` (postgres's uid), both mode 0600. The file's header lists every step.
 
+[Deploying to the cloud](cloud.md) runs the same file on a new cloud VM and does these steps for you.
+
 ## How big a machine {#sizing}
 
 A coordinator that runs no jobs is small. Its load follows the number of boards busy at the same
