@@ -4,6 +4,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.24.3 (one request can't stall the coordinator)
+
+When you upgrade a coordinator:
+
+- **A very long time value in a request, such as `since`, could stall the coordinator for a minute or
+  more.** Anyone whose login or token can read could send one. Such a value is now refused at once.
+
+What's new:
+
 - The dashboard has a [tour](https://hillab.run/docs/dashboard/#take-the-tour) of its pages. It's
   offered once in each browser, can be left at any step, and is always in the user menu.
 - One cloud-init file sets up a coordinator on a cloud VM, and another sets up a worker.

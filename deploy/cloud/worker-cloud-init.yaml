@@ -71,7 +71,7 @@ runcmd:
   - useradd --system --home-dir /var/lib/hillab --shell /usr/sbin/nologin hillab
   - chown -R hillab:hillab /var/lib/hillab
   - python3 -m venv /opt/hillab
-  - /opt/hillab/bin/pip install -q "hillab==0.24.2"
+  - /opt/hillab/bin/pip install -q "hillab==0.24.3"
   # The worker makes its first Zephyr workspace, installs the SDK and starts Twister with this west,
   # which needs Zephyr's Python modules. Each workspace's builds use modules of their own
   - python3 -m venv /opt/west
