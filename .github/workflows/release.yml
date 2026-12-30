@@ -72,7 +72,8 @@ jobs:
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      # Pinned to a commit: this job can publish to PyPI. Dependabot updates the pin.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
 
   image:
     # amd64 and arm64 (QEMU), tags X.Y.Z, X.Y and latest (X.Y and latest not for pre-releases).
