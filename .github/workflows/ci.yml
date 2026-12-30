@@ -403,10 +403,29 @@ jobs:
       contents: read
       pull-requests: read
 
+  ci-passed:
+    # The one check `main` requires of a pull request (a repository ruleset names it: rename it
+    # there too). It always reports, so a docs-only change isn't left waiting for suites that
+    # don't run. always(), not !cancelled(): a skipped check would count as passed.
+    needs: [changes, lint, test, core-only, postgres, remote, sandbox, image]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e '
+            (.changes.outputs.code == "false") as $docs_only
+            | .changes.result == "success" and .lint.result == "success"
+            and (del(.changes, .lint) | length > 0
+                 and all(.[]; .result == "success" or ($docs_only and .result == "skipped")))'
+
   verdict:
     # What release.yml publishes on. It can't use this workflow's own result: that isn't
     # `success` when no Intel Mac took the macOS job, though arm64 then passed (macos.yml).
-    # Every job above must be in `needs`; tests/unit/test_workflows.py checks it.
+    # Every job above but ci-passed must be in `needs`; tests/unit/test_workflows.py checks it.
     needs: [changes, lint, test, core-only, postgres, remote, sandbox, image, macos, windows]
     if: ${{ !cancelled() && inputs.full }}
     runs-on: ubuntu-latest
