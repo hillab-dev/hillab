@@ -52,6 +52,14 @@ Tests record values with units and limits: boot time, pairing time, idle current
 ROM and RAM per target, and gates catch regressions against the base branch. History shows
 each test over time, and flags the flaky ones.
 
+### No AI required, ready for it
+
+Results are deterministic: fixed rules decide them, and by default HIL Lab calls no AI model.
+It's also built to work well with AI tools. An assistant can run the CLI, which has JSON output,
+and read the docs as Markdown, or use the MCP server to start runs, read why a test failed and
+try firmware on a board, within the access you give it.
+[What decides a result](https://hillab.run/docs/concepts/#what-decides-a-result).
+
 ## Status
 
 HIL Lab is pre-1.0, and anything may change before 1.0. It supports Zephyr, ESP-IDF and Yocto
