@@ -303,7 +303,7 @@ Chat webhook URLs are secrets too: anyone who has one can post.
 
 ## AI models and assistants
 
-HIL Lab runs no AI model and sends nothing to a model provider.
+By default, HIL Lab calls no AI model and sends nothing to a model provider.
 
 An assistant you connect through the [MCP server](mcp.md) reads what its token allows, and may
 send it to its provider: logs, test names, messages and measurements. Logs come from firmware,

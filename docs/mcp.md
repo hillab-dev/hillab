@@ -9,8 +9,8 @@ assistant start runs, wait for them, read why a test failed and try firmware on 
 [MCP](https://modelcontextprotocol.io) tools over stdio. Each tool makes one API call. The server
 keeps no state of its own apart from the station leases it takes.
 
-Using an assistant is optional. HIL Lab runs no model and
-[fixed rules decide every result](concepts.md#what-decides-a-result): the assistant is a client
+Using an assistant is optional. By default HIL Lab calls no model, and
+[fixed rules decide results](concepts.md#what-decides-a-result). The assistant is a client
 of the API, limited by the token you give it. None of the tools below changes a result or
 approves fork code. A token with the `lab` scope can do both through the API itself, so
 [give it only the scopes it needs](#connect-an-assistant).

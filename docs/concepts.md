@@ -204,7 +204,7 @@ and [history and the timeline](history.md).
 
 Fixed rules do. A test's exit and assertions, the limits on its measurements and the gates in
 your plan say what passed and what failed. Drivers' diagnoses and each board's canary say when
-the lab is to blame. HIL Lab never asks an AI model, and nothing it does needs one.
+the lab is to blame. By default HIL Lab calls no AI model, and you don't need one to use it.
 
 That makes a result something you can trace: its record holds the logs, measurements,
 diagnoses and attempts behind it. It doesn't make hardware deterministic. A board can behave
@@ -238,7 +238,9 @@ You can drive HIL Lab from:
   and a PR comment.
 - **Your laptop**, leasing a remote board to flash it, power it and open its console. See
   [working from your laptop](remote-access.md).
-- **An AI assistant** in your editor or chat, if you use one, through the [MCP server](mcp.md).
+- **An AI assistant** in your editor or chat, if you use one. It can use the
+  [MCP server](mcp.md), or run the CLI, with [JSON output](commands.md) for reading results.
+  Each page of these docs also has a Markdown copy.
 
 Drivers, runners, simulators, build systems and coordinator plug-ins can come from your own
 Python packages, installed beside HIL Lab. See [extending HIL Lab](extending.md).

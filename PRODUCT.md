@@ -38,10 +38,11 @@ quarantined. One model (plan, station handle, test record, report) covers a Zeph
 board and a Yocto image alike. Tests record measurements with units and limits, not just
 pass/fail.
 
-Verdicts are deterministic: fixed rules decide them, and HIL Lab never asks a model. No AI is
-needed for anything it does. It is also built for AI tools as much as for people and scripts:
-structured records, JSON output and schemas, an MCP server, and limits on what an assistant can
-do. Say both, in that order.
+Verdicts are deterministic: fixed rules decide them, and by default HIL Lab calls no AI model.
+No AI is needed to use it, and features that call a model may be added as options. It is also
+built for AI tools as much as for people and scripts: the plain CLI with JSON output, Markdown
+docs, structured records and schemas, an MCP server, and limits on what an assistant can do. Say
+both, in that order.
 
 ## Operating Context
 
