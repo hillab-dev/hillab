@@ -1,17 +1,55 @@
 ---
-description: Connect an AI assistant such as Claude Code to HIL Lab over MCP, so it can start runs, explain failures and try firmware on a board.
+description: The ways to use HIL Lab with an AI assistant such as Claude Code, from the command line and Markdown docs to an MCP server and the HTTP API.
 ---
 
-# AI assistants (MCP)
+# AI tools
 
-`hil mcp` (`hil` is an alias for `hillab`) lets an AI assistant such as Claude Code or an IDE
-assistant start runs, wait for them, read why a test failed and try firmware on a board. It serves the coordinator's API as
-[MCP](https://modelcontextprotocol.io) tools over stdio. Each tool makes one API call. The server
-keeps no state of its own apart from the station leases it takes.
+You don't need AI to use HIL Lab. By default it calls no model, and
+[fixed rules decide results](concepts.md#what-decides-a-result). If you use an AI assistant, it
+works with HIL Lab from outside, in the ways below. Use whichever suits it.
 
-Using an assistant is optional. By default HIL Lab calls no model, and
-[fixed rules decide results](concepts.md#what-decides-a-result). The assistant is a client
-of the API, limited by the token you give it. None of the tools below changes a result or
+| Way in | Good for |
+| --- | --- |
+| [The command line](#the-command-line) | An assistant that can run commands in your shell |
+| [The docs as Markdown](#the-docs-as-markdown) | Teaching an assistant how HIL Lab works |
+| [The MCP server](#mcp-server) | An assistant that calls tools: runs, records and leased boards |
+| [The HTTP API](#http-api-and-schemas) | Your own agents and integrations |
+
+## The command line
+
+An assistant that can run commands can use `hil` (an alias for `hillab`) as you do. Commands
+that report results take `--json` and print a [versioned envelope](commands.md):
+
+```sh
+hil check --json                 # is the plan valid, and what would run?
+hil run --json                   # build, flash and test
+hil status --json                # the queue and recent runs
+hil explain <job-id> --json      # why one job didn't pass
+```
+
+The [exit codes](commands.md#exit-codes) of `hil run` and `hil submit` tell a failure in the code
+from one in the lab without reading any output.
+
+An assistant in your shell can do what you can, including `hil override` and `hil approve`. Its
+client's own permission settings are what limit it. To limit it on the coordinator's side, run it
+somewhere that reaches the coordinator only over TCP, with a
+[scoped token](operating.md#the-api-tokens-and-tls).
+
+## The docs as Markdown
+
+[llms.txt](https://hillab.run/llms.txt) lists every page of these docs with a description, and
+each page has a Markdown copy beside it, such as
+[this one](https://hillab.run/docs/ai-tools/index.md). Point an assistant at the list, and it can
+read the pages it needs.
+
+## MCP server
+
+`hil mcp` serves the coordinator's API as [MCP](https://modelcontextprotocol.io) tools over
+stdio, so an assistant can start runs, wait for them, read why a test failed and try firmware on
+a board. Each tool makes one API call. The server keeps no state of its own apart from the
+station leases it takes.
+
+The assistant is limited by the token you give it. None of the tools below changes a result or
 approves fork code. A token with the `lab` scope can do both through the API itself, so
 [give it only the scopes it needs](#connect-an-assistant).
 
@@ -28,7 +66,7 @@ to install; with pip, install the extra first:
     pipx install "hillab[mcp]"
     ```
 
-## Connect an assistant
+### Connect an assistant
 
 On the coordinator's own machine, the server talks to the daemon over its Unix socket, the same
 way the CLI does:
@@ -92,7 +130,7 @@ coordinator's config, not of local plan directories. The token's
 | `submit` | `start_run` |
 | `lab` | `repro_job`, `lease_station`, `end_lease` and the [board tools](#drive-a-board). `flash_station` with a job needs `read` too |
 
-## Tools
+### Tools
 
 | Tool | What it does |
 | --- | --- |
@@ -129,12 +167,12 @@ Outcomes mean the same as in the CLI. `failed` is the fault of the code or the t
 `incomplete` is the lab's. Each diagnosis carries a `kind` (`code`, `test`, `station` or
 `info`) that says which.
 
-## Leases
+### Leases
 
 The MCP server sends heartbeats for every lease it took through `lease_station`, and ends those
 leases when it exits, so a lease the assistant forgets about ends with its session.
 
-## Drive a board
+### Drive a board
 
 With a lease, the assistant can try firmware on a real board. It leases a station, flashes it,
 reads and writes the console, resets or power-cycles the board, and ends the lease. The tools only
@@ -169,3 +207,17 @@ reset and power switch under the token's name.
 A token with the `lab` scope can do more than drive boards: it can also drain stations, override
 results and approve commits. Limit the assistant's token to a lab, and leave out the `lab` scope if
 it only needs to read results.
+
+## HTTP API and schemas
+
+Your own agents and integrations can call the [HTTP API](api.md) with a token. It's described by
+an [OpenAPI spec](https://github.com/hillab-dev/hillab/blob/main/schemas/openapi.json), and the
+[same folder](https://github.com/hillab-dev/hillab/tree/main/schemas) holds JSON schemas for the
+plan, the inventory, the config and the records. An assistant that writes a `hillab.yaml` can
+check it against the schema, or with `hil check`.
+
+## Logs are untrusted input
+
+Logs, messages and test names come from the firmware and the tests, so however an assistant reads
+them, a pull request can put text in them that's written to mislead it. See
+[AI models and assistants](security.md#ai-models-and-assistants).

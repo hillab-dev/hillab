@@ -58,7 +58,7 @@ features need:
 | `hardware` | esptool, pyOCD, the PPK2 library, and on Linux gpiod and smbus2 | A bench host: flashing ESP32 and CMSIS-DAP boards, GPIO and current meters |
 | `esptool` | esptool only | A host that only flashes ESP32 boards |
 | `pyocd` | pyOCD only | A host that only flashes through CMSIS-DAP probes |
-| `mcp` | The MCP server's library | [`hil mcp`](mcp.md) |
+| `mcp` | The MCP server's library | [`hil mcp`](ai-tools.md#mcp-server) |
 | `postgres` | The PostgreSQL driver | An index in [PostgreSQL](storage.md#postgresql) |
 
 To add an extra later, install again with the full list. uv replaces the environment; pipx needs
