@@ -73,7 +73,7 @@ nav:
       - Flaky tests: flaky-tests.md
       - History and the timeline: history.md
       - Working from your laptop: remote-access.md
-      - AI assistants (MCP): mcp.md
+      - AI tools: ai-tools.md
   - Run a lab:
       - Building a bench: bench-guide.md
       - Instruments and measurement: instruments.md
@@ -154,7 +154,7 @@ plugins:
           - flaky-tests.md
           - history.md
           - remote-access.md
-          - mcp.md
+          - ai-tools.md
         Run a lab:
           - bench-guide.md
           - instruments.md

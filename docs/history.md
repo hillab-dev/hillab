@@ -237,7 +237,7 @@ All of them need the `read` scope. The fields are in the [API reference](api.md)
 `GET /runs?project=` takes a project the same way.
 
 The MCP server's `test_history`, `station_timeline` and `explain_job` tools call these routes. They
-take the same filters, `case` included, except `run` and `measurement` (see [MCP](mcp.md)).
+take the same filters, `case` included, except `run` and `measurement` (see [MCP](ai-tools.md#mcp-server)).
 
 ## The static report
 

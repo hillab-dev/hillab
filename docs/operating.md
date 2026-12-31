@@ -110,7 +110,7 @@ handle, and the scheduler stays off the station until you're done. From another 
 [working from your laptop](remote-access.md).
 
 `hil mcp` gives an AI assistant, such as Claude Code or an IDE assistant, tools to start runs,
-wait for them, read records and logs, and drive a leased board ([AI assistants](mcp.md)).
+wait for them, read records and logs, and drive a leased board ([AI tools](ai-tools.md#mcp-server)).
 
 With `pull_requests: true` on the repo and an `events.pr` in the plan, pull requests run too. A
 PR from a fork, opened by someone without write access, waits until you comment

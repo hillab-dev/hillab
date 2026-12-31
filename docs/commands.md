@@ -85,7 +85,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hil index rebuild [--check]` | Rebuilds the index from `results/` and the audit log. `--check` compares counts and changes nothing. See [storage and backups](storage.md) |
 | `hil backup [-o FILE\|-] [--with-artifacts] [--no-secrets]` | Writes a tar.gz of everything the home must keep, while the daemon runs. See [backups](storage.md#backups) |
 | `hil restore FILE [--force]` | Restores a backup into an empty home and index, then checks, rebuilds and verifies it. See [restore](storage.md#restore) |
-| `hil mcp [--url URL]` | Serves an MCP server over stdio, so an AI assistant can start runs, read records, hold leases and drive the leased boards. See [AI assistants (MCP)](mcp.md) |
+| `hil mcp [--url URL]` | Serves an MCP server over stdio, so an AI assistant can start runs, read records, hold leases and drive the leased boards. See [MCP server](ai-tools.md#mcp-server) |
 
 ## The optional service layer
 

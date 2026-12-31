@@ -305,8 +305,8 @@ Chat webhook URLs are secrets too: anyone who has one can post.
 
 By default, HIL Lab calls no AI model and sends nothing to a model provider.
 
-An assistant you connect through the [MCP server](mcp.md) reads what its token allows, and may
-send it to its provider: logs, test names, messages and measurements. Logs come from firmware,
+An [AI assistant](ai-tools.md) reads what you give it access to: what its token allows, or
+your own access if it runs commands in your shell. It may send that to its provider: logs, test names, messages and measurements. Logs come from firmware,
 so they can also carry text written to mislead an assistant. For code you don't trust, give the
 assistant only the `read` scope, or don't connect one.
 

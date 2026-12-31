@@ -239,8 +239,8 @@ You can drive HIL Lab from:
 - **Your laptop**, leasing a remote board to flash it, power it and open its console. See
   [working from your laptop](remote-access.md).
 - **An AI assistant** in your editor or chat, if you use one. It can use the
-  [MCP server](mcp.md), or run the CLI, with [JSON output](commands.md) for reading results.
-  Each page of these docs also has a Markdown copy.
+  [MCP server](ai-tools.md#mcp-server), or run the CLI, with [JSON output](commands.md) for reading results.
+  Each page of these docs also has a Markdown copy. See [AI tools](ai-tools.md).
 
 Drivers, runners, simulators, build systems and coordinator plug-ins can come from your own
 Python packages, installed beside HIL Lab. See [extending HIL Lab](extending.md).

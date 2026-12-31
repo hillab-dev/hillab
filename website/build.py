@@ -31,6 +31,19 @@ HOME = "https://hillab.run/"
 # A page in the docs' llms.txt, and the description at the top of its source.
 LISTED = re.compile(r"^- \[.+\]\(\S+/docs/(?:(\S+)/)?index\.md\)$", re.M)
 DESCRIPTION = re.compile(r"\A---\ndescription: (.+)\n")
+# Docs pages that moved: the old path under /docs/, and the new one. The old address redirects.
+MOVED = {"mcp": "ai-tools"}
+REDIRECT = """<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>This page moved</title>
+<link rel="canonical" href="{url}">
+<meta name="robots" content="noindex">
+<script>location.replace("../{new}/" + location.hash)</script>
+<meta http-equiv="refresh" content="0; url=../{new}/">
+<p>This page moved to <a href="../{new}/">{url}</a>.</p>
+</html>
+"""
 # The released version the landing page names: the newest numbered section of the changelog.
 RELEASE = re.compile(r"^## (\d+\.\d+\.\d+)\b", re.M)
 
@@ -60,6 +73,11 @@ def build(out: Path) -> None:
             (out / name).write_text(page.replace("{{ version }}", match[1]), encoding="utf-8")
         else:
             shutil.copy2(WEBSITE / name, out / name)
+    for old, new in MOVED.items():
+        folder = out / "docs" / old
+        folder.mkdir(exist_ok=True)
+        page = REDIRECT.format(new=new, url=f"{HOME}docs/{new}/")
+        (folder / "index.html").write_text(page, encoding="utf-8")
     # at the root, where assistants look for it, and beside the docs
     index = described((out / "docs" / "llms.txt").read_text(encoding="utf-8"))
     for folder in (out, out / "docs"):
