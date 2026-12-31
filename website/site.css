@@ -126,6 +126,7 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .code .p { color: var(--ink-muted); user-select: none; }
 
 .spec { margin: var(--space-sm) 0 0; border-bottom: var(--outline) solid var(--ink); }
+.intro + .spec { margin-top: var(--space-xl); }
 .spec > div { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 3fr); gap: var(--space-xl); padding: var(--space-xl) 0; border-top: var(--outline) solid var(--ink); align-items: baseline; }
 .spec dt { font: var(--text-headline); font-stretch: var(--display-stretch); }
 .spec dd { margin: 0; font-size: 17px; line-height: 1.55; max-width: 60ch; }

@@ -301,6 +301,15 @@ account to keep your own name off them. HIL Lab can't post as a GitHub App.
 
 Chat webhook URLs are secrets too: anyone who has one can post.
 
+## AI models and assistants
+
+HIL Lab runs no AI model and sends nothing to a model provider.
+
+An assistant you connect through the [MCP server](mcp.md) reads what its token allows, and may
+send it to its provider: logs, test names, messages and measurements. Logs come from firmware,
+so they can also carry text written to mislead an assistant. For code you don't trust, give the
+assistant only the `read` scope, or don't connect one.
+
 ## Network
 
 Keep the lab on its own VLAN, with outbound access only to the coordinator and your git remote.

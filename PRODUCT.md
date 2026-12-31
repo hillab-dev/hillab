@@ -18,6 +18,8 @@ Two audiences, weighted equally. On small teams they are often the same person.
   quarantined boards, the timeline of what each station was doing, and ROM/RAM size trends.
 
 Secondary: teams evaluating whether to adopt HIL Lab, mostly through the docs site and README.
+Some consider AI in testing risky or unreliable; others want their AI tools to drive the bench.
+HIL Lab serves both.
 
 ## Product Purpose
 
@@ -35,6 +37,11 @@ sibling board and never turns a run red by itself; misbehaving boards are caught
 quarantined. One model (plan, station handle, test record, report) covers a Zephyr or ESP-IDF
 board and a Yocto image alike. Tests record measurements with units and limits, not just
 pass/fail.
+
+Verdicts are deterministic: fixed rules decide them, and HIL Lab never asks a model. No AI is
+needed for anything it does. It is also built for AI tools as much as for people and scripts:
+structured records, JSON output and schemas, an MCP server, and limits on what an assistant can
+do. Say both, in that order.
 
 ## Operating Context
 
@@ -101,5 +108,8 @@ Project status: pre-1.0 (Phase 4, the hardware loop). Anything may change before
 3. **Honest about state.** Show what is retried, flaky, emulated, quarantined or experimental;
    never hide uncertainty.
 4. **Works anywhere.** No hosted service, network or particular CI is required to read results.
-5. **Two users, one model.** Engineers and operators see the same records, organized for their
+5. **Rules decide, AI is optional.** No model sets a result, changes a gate, mutes a test, lifts a
+   quarantine or approves fork code on HIL Lab's behalf. A feature that calls a model is a plug-in,
+   off by default, and what it says is labelled as a suggestion.
+6. **Two users, one model.** Engineers and operators see the same records, organized for their
    own question.

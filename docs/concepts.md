@@ -200,6 +200,20 @@ HIL Lab also tracks **flaky tests**, ones that both passed and failed on the sam
 lets you mute a known issue with an owner and an expiry date. See [flaky tests](flaky-tests.md)
 and [history and the timeline](history.md).
 
+## What decides a result
+
+Fixed rules do. A test's exit and assertions, the limits on its measurements and the gates in
+your plan say what passed and what failed. Drivers' diagnoses and each board's canary say when
+the lab is to blame. HIL Lab never asks an AI model, and nothing it does needs one.
+
+That makes a result something you can trace: its record holds the logs, measurements,
+diagnoses and attempts behind it. It doesn't make hardware deterministic. A board can behave
+differently from one run to the next, which is what retries and flaky test tracking are for.
+
+AI tools work with HIL Lab from outside, through the same commands and API as people and
+scripts. They can also edit your plan like any other file, so review a change to a limit or a
+muted test whoever wrote it.
+
 ## Where things run
 
 | Piece | What it does |
@@ -224,7 +238,7 @@ You can drive HIL Lab from:
   and a PR comment.
 - **Your laptop**, leasing a remote board to flash it, power it and open its console. See
   [working from your laptop](remote-access.md).
-- **An AI assistant** in your editor or chat, through the [MCP server](mcp.md).
+- **An AI assistant** in your editor or chat, if you use one, through the [MCP server](mcp.md).
 
 Drivers, runners, simulators, build systems and coordinator plug-ins can come from your own
 Python packages, installed beside HIL Lab. See [extending HIL Lab](extending.md).
