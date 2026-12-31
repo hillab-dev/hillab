@@ -1,7 +1,7 @@
 [project]
 name = "hillab"
 dynamic = ["version"]
-description = "Purpose-built CI/CD for embedded software: plans, stations, hardware tests and reports"
+description = "Continuous verification infrastructure for embedded systems."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
