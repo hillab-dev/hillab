@@ -14,6 +14,9 @@ site keeps no copy of them in git.
 
 llms.txt, the index of the docs' Markdown copies, goes at the root too, with each page's description.
 So does sitemap.xml, the landing page and the docs in one, which robots.txt names.
+
+A docs page's old address, from when the docs were at the root or before the page was renamed, gets
+a page that sends the reader to it.
 """
 
 from __future__ import annotations
@@ -31,17 +34,65 @@ HOME = "https://hillab.run/"
 # A page in the docs' llms.txt, and the description at the top of its source.
 LISTED = re.compile(r"^- \[.+\]\(\S+/docs/(?:(\S+)/)?index\.md\)$", re.M)
 DESCRIPTION = re.compile(r"\A---\ndescription: (.+)\n")
-# Docs pages that moved: the old path under /docs/, and the new one. The old address redirects.
+# The pages the docs had at the root, before they moved under /docs/.
+AT_ROOT = [
+    "api",
+    "audit-log",
+    "bench-guide",
+    "changelog",
+    "ci-submit",
+    "commands",
+    "concept-mapping",
+    "concepts",
+    "config-format",
+    "dashboard",
+    "deploying",
+    "developing",
+    "esp-idf",
+    "extending",
+    "flaky-tests",
+    "glossary",
+    "history",
+    "identity",
+    "install",
+    "inventory-format",
+    "labs",
+    "linux-boards",
+    "macos",
+    "mcp",
+    "name",
+    "operating",
+    "plan-format",
+    "platforms",
+    "quickstart",
+    "record-format",
+    "remote-access",
+    "remote-agent",
+    "secrets",
+    "security",
+    "simulation",
+    "storage",
+    "writing-build-systems",
+    "writing-drivers",
+    "writing-plugins",
+    "writing-providers",
+    "writing-runners",
+    "writing-tests",
+    "zephyr",
+]
+# Docs pages that moved within /docs/: the old name, and the new one. The build fails for an old
+# address whose page is gone until it's listed here.
 MOVED = {"mcp": "ai-tools"}
+# GitHub Pages can't answer with a 301. Search engines read an immediate refresh as one; the
+# script, which goes first, keeps the query and the anchor.
 REDIRECT = """<!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
 <title>This page moved</title>
 <link rel="canonical" href="{url}">
-<meta name="robots" content="noindex">
-<script>location.replace("../{new}/" + location.hash)</script>
-<meta http-equiv="refresh" content="0; url=../{new}/">
-<p>This page moved to <a href="../{new}/">{url}</a>.</p>
+<script>location.replace("{path}" + location.search + location.hash)</script>
+<meta http-equiv="refresh" content="0; url={path}">
+<p>This page moved to <a href="{path}">{url}</a>.</p>
 </html>
 """
 # The released version the landing page names: the newest numbered section of the changelog.
@@ -61,6 +112,19 @@ def described(index: str) -> str:
     return LISTED.sub(line, index)
 
 
+def redirect(out: Path) -> None:
+    """A page at each old address of a docs page, sending the reader to where it is now."""
+    old_addresses = [(old, old) for old in AT_ROOT] + [(f"docs/{old}", old) for old in MOVED]
+    for address, name in old_addresses:
+        new = MOVED.get(name, name)
+        if not (out / "docs" / new / "index.html").is_file():
+            sys.exit(f"/{address}/ redirects to docs/{new}/, which isn't built: add it to MOVED")
+        folder = out / address
+        folder.mkdir(parents=True, exist_ok=True)
+        page = REDIRECT.format(path=f"/docs/{new}/", url=f"{HOME}docs/{new}/")
+        (folder / "index.html").write_text(page, encoding="utf-8")
+
+
 def build(out: Path) -> None:
     if not (out / "docs" / "index.html").is_file():
         sys.exit(f"{out}/docs/ has no index.html: run `mkdocs build` first")
@@ -73,11 +137,7 @@ def build(out: Path) -> None:
             (out / name).write_text(page.replace("{{ version }}", match[1]), encoding="utf-8")
         else:
             shutil.copy2(WEBSITE / name, out / name)
-    for old, new in MOVED.items():
-        folder = out / "docs" / old
-        folder.mkdir(exist_ok=True)
-        page = REDIRECT.format(new=new, url=f"{HOME}docs/{new}/")
-        (folder / "index.html").write_text(page, encoding="utf-8")
+    redirect(out)
     # at the root, where assistants look for it, and beside the docs
     index = described((out / "docs" / "llms.txt").read_text(encoding="utf-8"))
     for folder in (out, out / "docs"):
