@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+- The example Ansible playbooks install your own packages next to HIL Lab (`hillab_packages`) and set
+  the agent's environment (`hillab_agent_env`), for drivers and passwords your station files need.
+- `bench.yml` fails if the agent doesn't register with the coordinator. It used to end without an
+  error when the agent's name belonged to another token. [Using
+  Ansible](https://hillab.run/docs/ansible/) has the steps to move an agent you set up by hand.
+
 ## 0.24.4 (the Zephyr SDK installs on a clean machine)
 
 - Installing the Zephyr SDK no longer needs Zephyr's Python modules beside the machine's own `west`.

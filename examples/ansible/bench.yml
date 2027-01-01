@@ -9,3 +9,31 @@
   tasks:
     - name: Set up the bench host
       ansible.builtin.include_tasks: tasks/bench.yml
+
+    - name: Wait for the agent to register with the coordinator
+      ansible.builtin.command: "{{ hostvars[hillab_on]['hillab_command'] }} status --json"
+      delegate_to: "{{ hillab_on }}"
+      register: hillab_status
+      changed_when: false
+      failed_when: false
+      until: agent.link | default('') == 'ok' and agent.version | default('') == hillab_version
+      vars: &agent
+        hillab_on: "{{ groups['coordinator'][0] }}"
+        agent: >-
+          {{ (hillab_status.stdout | default('{}', true) | from_json).data.agents[inventory_hostname]
+             | default({}) }}
+      delay: 5
+      retries: 12
+      when: not ansible_check_mode
+
+    - name: Check that it registered
+      ansible.builtin.assert:
+        that: agent.link | default('') == 'ok' and agent.version | default('') == hillab_version
+        fail_msg: >-
+          The coordinator doesn't list {{ inventory_hostname }} as ok with HIL Lab
+          {{ hillab_version }}. On the host, `journalctl --user-unit hillab@agent` says why.
+          HTTP 409 means that the name belongs to another token: see "Move an agent you set up
+          by hand" in the docs.
+        quiet: true
+      vars: *agent
+      when: not ansible_check_mode

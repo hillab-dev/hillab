@@ -2,9 +2,11 @@
 - name: Install packages
   become: true
   ansible.builtin.apt:
-    name: [pipx, uhubctl]
+    name: "{{ ['pipx', 'uhubctl'] + (['git'] if needs_git else []) }}"
     update_cache: true
     cache_valid_time: 3600
+  vars:    # pip needs git for a package from a git URL
+    needs_git: "{{ hillab_packages | default([]) | select('search', 'git[+]') | list | length > 0 }}"
 
 - name: Let the agent's user open serial ports
   become: true
@@ -54,6 +56,7 @@
 - name: Read the installed HIL Lab version
   ansible.builtin.command: "{{ ansible_facts['user_dir'] }}/.local/bin/hillab --version"
   register: hillab_installed
+  check_mode: false
   changed_when: false
   failed_when: false
 
@@ -62,6 +65,26 @@
     argv: [pipx, install, --force, "hillab[hardware]=={{ hillab_version }}"]
   when: hillab_installed.stdout | default('') | split | last | default('') != hillab_version
   register: hillab_install
+  changed_when: true
+
+- name: Read which extra packages are installed beside HIL Lab
+  ansible.builtin.command: pipx list --json
+  register: hillab_pipx
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+# Some versions of pipx remove these on `install --force`, so an update may install them again.
+# Compared without spaces, which some versions of pipx change.
+- name: Install extra packages beside HIL Lab, such as your own drivers
+  ansible.builtin.command:
+    argv: [pipx, inject, --force, hillab, "{{ item }}"]
+  loop: "{{ hillab_packages | default([]) | map('replace', ' ', '') | reject('in', installed) | list }}"
+  vars:
+    installed: >-
+      {{ ((hillab_pipx.stdout | default('{}', true) | from_json).venvs.hillab.metadata.injected_packages
+          | default({})).values() | map(attribute='package_or_url') | map('replace', ' ', '') | list }}
+  register: hillab_extras
   changed_when: true
 
 - name: Create the agent's directories
@@ -110,7 +133,8 @@
     daemon_reload: true
     enabled: true
     state: >-
-      {{ 'restarted' if (hillab_install is changed or hillab_stations is changed or
-         hillab_env is changed or hillab_service is changed) else 'started' }}
+      {{ 'restarted' if (hillab_install is changed or hillab_extras is changed or
+         hillab_stations is changed or hillab_env is changed or hillab_service is changed)
+         else 'started' }}
   environment:
     XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
