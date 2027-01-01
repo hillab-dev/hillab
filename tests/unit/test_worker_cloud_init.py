@@ -36,7 +36,7 @@ def test_the_service_starts_what_the_file_installs():
     assert "User=hillab\n" in unit
     assert f"HILLAB_HOME={Path(FILES['config.yaml']['path']).parent}\n" in unit
     assert any(c.startswith("/opt/hillab/bin/pip install") for c in DOC["runcmd"])
-    # west, with what its `sdk` and `twister` commands import, for the first Zephyr workspace
+    # west, with what its `twister` command imports; it makes the Zephyr workspaces too
     west = next(c for c in DOC["runcmd"] if c.startswith("/opt/west/bin/pip install"))
     assert " west " in west and "requirements.txt" in west
     assert ":/opt/west/bin:" in unit

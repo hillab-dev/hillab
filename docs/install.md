@@ -179,7 +179,9 @@ Or install HIL Lab into your Zephyr virtual environment itself:
     ```
 
 A plan that pins its Zephyr version (`zephyr: v4.5.0`) doesn't depend on your workspace at all:
-HIL Lab builds an environment for it, with its own west. See [Zephyr](zephyr.md).
+HIL Lab builds an environment for it, with its own west. To build that environment, HIL Lab still needs
+a `west` it can find, but not Zephyr's Python modules: `pip install west` is enough. See
+[Zephyr](zephyr.md).
 
 ## Upgrade
 

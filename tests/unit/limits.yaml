@@ -221,7 +221,8 @@ fixed:
       - build/eim.py:Installed.variables.run[timeout]
       - build/environments.py:_git(timeout)
       - build/environments.py:resolve_ref._git[timeout]
-      - build/instances.py:board_toolchains.run[timeout]
+      - build/instances.py:Builder.boards._run[timeout]
+      - build/instances.py:Builder.boards.run[timeout]
       - build/instances.py:idf_release.run_quiet[timeout]
       - build/provenance.py:run_quiet(timeout)
       - build/provenance.py:west_lock.run_quiet[timeout]
