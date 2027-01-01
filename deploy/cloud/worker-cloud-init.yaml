@@ -72,7 +72,7 @@ runcmd:
   - chown -R hillab:hillab /var/lib/hillab
   - python3 -m venv /opt/hillab
   - /opt/hillab/bin/pip install -q "hillab==0.24.3"
-  # The worker makes its first Zephyr workspace, installs the SDK and starts Twister with this west,
-  # which needs Zephyr's Python modules. Each workspace's builds use modules of their own
+  # The worker makes its Zephyr workspaces and starts Twister with this west. Twister needs Zephyr's
+  # Python modules. Each workspace's builds and SDK install use modules of their own
   - python3 -m venv /opt/west
   - /opt/west/bin/pip install -q west -r https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/v4.5.0/scripts/requirements.txt

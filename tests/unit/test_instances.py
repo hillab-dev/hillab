@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 import stat
+import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -157,13 +159,76 @@ def test_sdk_install_and_toolchains(fake_west, tmp_path):
     log, _ = fake_west
     b = builder(tmp_path)
     zephyr = tmp_path / "upstream-zephyr"
-    need, unknown = instances.board_toolchains(zephyr, ["nrf52840dk/nrf52840", "nrf52_bsim"])
+    need, unknown = instances.board_toolchains(
+        zephyr, ["nrf52840dk/nrf52840", "nrf52_bsim"], b.boards
+    )
     assert need == {"arm-zephyr-eabi"} and unknown == []  # posix needs none
     sdk = b.sdk("0.17.2", zephyr, need)
     assert (sdk / "sdk_version").read_text().strip() == "0.17.2"
     assert sdk.parent == b.toolchains and (sdk / instances.SDK_INSTALLED).is_file()
     assert "sdk install --version 0.17.2 -b" in log.read_text()
     assert "-t arm-zephyr-eabi" in log.read_text()
+
+
+def _own_west(ws: Path, fake: Path) -> Path:
+    """A west in the workspace's venv, as ``_venv`` leaves it."""
+    west = ws / ".hillab" / "venv" / "bin" / "west"
+    west.parent.mkdir(parents=True)
+    west.write_text(fake.read_text())
+    west.chmod(0o755)
+    return west
+
+
+def test_the_sdk_is_installed_with_the_workspaces_west(fake_west, tmp_path):
+    """The host's west may lack the Python modules that Zephyr's own commands import."""
+    log, rev = fake_west
+    b = builder(tmp_path)
+    ws = b.zephyr(instances.spec_for_version(rev, "v4.2.0", None, bsim=False))
+    host = tmp_path / "bin" / "west"
+    _own_west(ws, host)
+    host.write_text("#!/bin/sh\necho \"No module named 'patoolib'\" >&2\nexit 1\n")
+    inst = SimpleNamespace(zephyr_dir=ws / "zephyr")
+    sdk = instances.Maker(b).sdk("0.17.2", inst, ["nrf52840dk/nrf52840"])
+    assert (sdk / "sdk_version").is_file()
+    # `west boards` needs them too: without its answer the SDK would come without a toolchain
+    assert "-t arm-zephyr-eabi" in log.read_text().splitlines()[-1]
+
+
+def test_an_untrusted_workspaces_west_commands_run_in_the_sandbox(fake_west, tmp_path):
+    """They're Python from the workspace, which an untrusted plan chose."""
+    log, _ = fake_west
+    fake = tmp_path / "bin" / "west"
+    calls: list[list[str]] = []
+
+    def sandboxed(system, argv, cwd, env, out, timeout):
+        calls.append(argv)
+        with out.open("a") as f:
+            return subprocess.run(
+                [str(fake), *argv[1:]], cwd=cwd, env={**os.environ, **env}, stdout=f, check=False
+            ).returncode
+
+    trusted = tmp_path / "home" / "envs"
+    b = Builder(
+        envs_dir=tmp_path / "home" / "envs-untrusted",
+        toolchains=tmp_path / "home" / "toolchains-untrusted",
+        min_free_gb=0,
+        may_build=False,
+        sandboxed=sandboxed,
+        also=[trusted],
+    )
+    for root, version in ((b.envs_dir, "0.17.2"), (trusted, "0.17.3")):
+        ws = root / "zephyr" / "abc"
+        (ws / "zephyr").mkdir(parents=True)
+        own = _own_west(ws, fake)
+        calls.clear()
+        log.unlink(missing_ok=True)
+        inst = SimpleNamespace(zephyr_dir=ws / "zephyr")
+        instances.Maker(b).sdk(version, inst, ["nrf52840dk/nrf52840"])
+        assert [c[1] for c in calls] == ["boards", "sdk"]
+        assert calls[1][-2:] == ["-t", "arm-zephyr-eabi"]
+        assert len(log.read_text().splitlines()) == 2  # nothing ran outside the sandbox
+        # a trusted workspace's venv is made with this host's Python, which the sandbox hasn't got
+        assert {c[0] for c in calls} == {str(own) if root == b.envs_dir else "west"}
 
 
 def test_idf_release(monkeypatch):

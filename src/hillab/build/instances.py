@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -247,7 +248,17 @@ class Builder:
         """Commands run in the sandbox: its own west and python, nothing of this host's."""
         return not self.may_build and self.sandboxed is not None
 
-    def _west(self) -> str:
+    def _west(self, workspace: Path | None = None) -> str:
+        """west; for ``workspace``, the one in its own venv if it has one. Zephyr's commands
+        (``west sdk``, ``west boards``) import its Python requirements, which are in there and
+        needn't be beside this host's west."""
+        if workspace is not None and (
+            # in the sandbox, only a venv the sandbox made: a trusted one's Python is this host's
+            not self.inside or workspace.resolve().is_relative_to(self.envs_dir.resolve())
+        ):
+            own = workspace / ".hillab" / "venv" / "bin" / "west"
+            if own.is_file():
+                return str(own)
         return "west" if self.inside else tool("west")
 
     # -- running things
@@ -491,7 +502,7 @@ class Builder:
                 self.progress(f"installing Zephyr SDK {version} in {self.toolchains}")
                 log = self.toolchains / f"zephyr-sdk-{version}.log"
                 argv = [
-                    self._west(),
+                    self._west(zephyr.parent),
                     "sdk",
                     "install",
                     "--version",
@@ -513,6 +524,39 @@ class Builder:
                 for t in missing:
                     self._run(["./setup.sh", "-t", t], target, log)
             return target
+
+    def boards(self, zephyr: Path, names: list[str]) -> str:
+        """``west boards`` for these boards, a ``name|dir`` line each; empty if it failed. It runs
+        Python from the workspace, so an untrusted run's goes in the sandbox."""
+        argv = [
+            self._west(zephyr.parent),
+            "boards",
+            "-n",
+            "^(" + "|".join(map(re.escape, names)) + ")$",
+            "-f",
+            "{name}|{dir}",
+        ]
+        env = {"ZEPHYR_BASE": str(zephyr)}
+        if self.inside:
+            with tempfile.TemporaryDirectory(prefix="hl-boards-") as tmp:
+                log = Path(tmp) / "boards.log"
+                try:
+                    self._run(argv, zephyr.parent, log, env=env, timeout=120)
+                except InstanceError:
+                    return ""
+                return log.read_text(errors="replace", encoding="utf-8")
+        try:
+            return subprocess.run(
+                argv,
+                cwd=zephyr.parent,
+                env=_clean_env(env),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            ).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
 
     # -- ESP-IDF
 
@@ -601,29 +645,14 @@ def has_toolchain(sdk: Path, name: str) -> bool:
     return (sdk / name / "bin").is_dir() or (sdk / "gnu" / name / "bin").is_dir()
 
 
-def board_toolchains(zephyr: Path, targets: list[str]) -> tuple[set[str], list[str]]:
+def board_toolchains(
+    zephyr: Path, targets: list[str], boards: Callable[[Path, list[str]], str]
+) -> tuple[set[str], list[str]]:
     """The SDK toolchains these board targets need, from their boards' ``arch:`` metadata, and
-    the targets whose architecture couldn't be told (left to Zephyr to complain about)."""
+    the targets whose architecture couldn't be told (left to Zephyr to complain about).
+    ``boards`` finds the boards' directories (``Builder.boards``)."""
     names = sorted({t.split("/")[0] for t in targets})
-    try:
-        out = subprocess.run(
-            [
-                tool("west"),
-                "boards",
-                "-n",
-                "^(" + "|".join(map(re.escape, names)) + ")$",
-                "-f",
-                "{name}|{dir}",
-            ],
-            cwd=zephyr.parent,
-            env=_clean_env({"ZEPHYR_BASE": str(zephyr)}),
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        ).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        out = ""
+    out = boards(zephyr, names)
     dirs = dict(ln.split("|", 1) for ln in out.splitlines() if "|" in ln)
     need: set[str] = set()
     unknown: list[str] = []
@@ -631,6 +660,8 @@ def board_toolchains(zephyr: Path, targets: list[str]) -> tuple[set[str], list[s
         archs: set[str] = set()
         d = Path(dirs.get(name, ""))
         for f in d.glob("*.yaml") if d.is_dir() else []:
+            if not f.is_file():
+                continue  # an untrusted workspace's could link to a device
             m = re.search(r"^arch:\s*(\S+)", f.read_text(errors="replace", encoding="utf-8"), re.M)
             if m:
                 archs.add(m.group(1))
@@ -814,7 +845,7 @@ class Maker:
         return self._as_instance("esp-idf", self.builder.esp_idf(tag, commit, chips))
 
     def sdk(self, version: str, inst: Any, targets: list[str]) -> Path:
-        need, _ = board_toolchains(inst.zephyr_dir, targets)
+        need, _ = board_toolchains(inst.zephyr_dir, targets, self.builder.boards)
         return self.builder.sdk(version, inst.zephyr_dir, need)
 
     def toolchains_ok(self, sdk: Path, inst: Any, targets: list[str]) -> None:
@@ -823,7 +854,7 @@ class Maker:
         if sdk.parent != self.builder.toolchains:
             return
         (sdk / SDK_USED).touch()
-        need, _ = board_toolchains(inst.zephyr_dir, targets)
+        need, _ = board_toolchains(inst.zephyr_dir, targets, self.builder.boards)
         if any(not has_toolchain(sdk, t) for t in need):
             version = (sdk / "sdk_version").read_text(encoding="utf-8").strip()
             self.builder.sdk(version, inst.zephyr_dir, need)

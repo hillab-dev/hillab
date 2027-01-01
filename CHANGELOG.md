@@ -4,6 +4,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+- Installing the Zephyr SDK no longer needs Zephyr's Python modules beside the machine's own `west`.
+  HIL Lab uses the `west` of the workspace it built. Such a build used to end `broken`
+  (`environment_failed`).
+
 ## 0.24.3 (one request can't stall the coordinator)
 
 When you upgrade a coordinator:
