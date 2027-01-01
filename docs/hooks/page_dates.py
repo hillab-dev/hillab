@@ -2,7 +2,8 @@
 
 A page that includes another file (README.md, CHANGELOG.md, CONTRIBUTING.md) takes the later of the
 two dates. Where there's no history to read (no git, or a shallow clone, in which every file looks
-changed by the last commit) the sitemap leaves the date out: a wrong one is worse than none.
+changed by the last commit), or for a page not committed yet, the sitemap leaves the date out: a
+wrong one is worse than none.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ from mkdocs.structure.pages import Page
 
 # `--8<-- "README.md:intro"`: the file, without the section.
 INCLUDE = re.compile(r'^--8<-- "([^":]+)', re.M)
+# Pages without a date, with the build day MkDocs gave them.
+undated: list[tuple[Page, str]] = []
 
 
 def git(root: Path, *args: str) -> str:
@@ -47,5 +50,17 @@ def on_page_markdown(markdown: str, page: Page, config: MkDocsConfig, files: Fil
     if page.file.abs_src_path is None:
         return
     paths = [Path(page.file.abs_src_path), *(root / name for name in INCLUDE.findall(markdown))]
+    changed = last_changed(root, paths)
+    if changed is None:
+        undated.append((page, page.update_date))
     # None leaves <lastmod> out, though MkDocs types the date as a string.
-    page.update_date = last_changed(root, paths)  # pyright: ignore[reportAttributeAccessIssue]
+    page.update_date = changed  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def on_post_template(output: str, template_name: str, config: MkDocsConfig) -> None:
+    """Once the sitemap is rendered, give the undated pages their build day back: MkDocs compares
+    every page's date to stamp sitemap.xml.gz, and fails on a None."""
+    if template_name == "sitemap.xml":
+        for page, built in undated:
+            page.update_date = built
+        undated.clear()
