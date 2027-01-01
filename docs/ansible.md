@@ -18,8 +18,8 @@ Two example playbooks are in
 | `maintain.yml` | Updates a host that's in use: drains its stations, updates and reboots it, and puts each station back once its canary passes |
 
 They use only what comes with Ansible itself, for bench hosts running Ubuntu or Debian. The
-coordinator isn't included: [set it up](deploying.md) first. With real boards
-on Debian, and on a Raspberry Pi, the playbooks are [untested](platform-support.md#untested).
+coordinator isn't included: [set it up](deploying.md) first. On a Raspberry Pi, the playbooks are
+[untested](platform-support.md#untested).
 
 ## Before you start
 

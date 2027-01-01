@@ -72,7 +72,7 @@ works with any board that one of its [drivers](#drivers) can flash and whose con
 | FRDM-MCXA153 | Zephyr | `pyocd`, `probe-rs` | Linux |
 | ESP32-C3 DevKit | ESP-IDF | `esptool` | Linux |
 | ESP32-C6-DevKitC | ESP-IDF | `esptool` | Linux, Windows |
-| ESP32-S3 DevKitC | ESP32 family | `esptool` | macOS |
+| ESP32-S3 DevKitC | ESP32 family | `esptool` | Linux, macOS |
 | FRDM-IMX93 | Embedded Linux | `recovery` | Linux |
 
 <!-- /support:boards -->
@@ -136,7 +136,7 @@ If you run one of these, [tell us](https://github.com/hillab-dev/hillab/issues) 
 | CI | GitLab CI on GitLab itself (the job's command was tested in the same image) |
 | Tailscale | Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules |
 | Cloud workers | The commands that create the VM at providers other than Hetzner; Yocto builds and tests on boards on a worker made from it |
-| Host management | The Ansible playbooks with real boards on Debian, or on a Raspberry Pi; Balena; NetBird |
+| Host management | The Ansible playbooks on a Raspberry Pi; Balena; NetBird |
 | Storage | Record mirrors on S3 servers other than RustFS; PostgreSQL versions other than 16 |
 
 <!-- /support:untested -->
