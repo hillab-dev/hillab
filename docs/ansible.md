@@ -21,6 +21,10 @@ They use only what comes with Ansible itself, for bench hosts running Ubuntu or 
 coordinator isn't included: [set it up](deploying.md) first. On a Raspberry Pi, the playbooks are
 [untested](platform-support.md#untested).
 
+For what comes before `bench.yml` on a single-board computer, writing its SD card and setting up its
+operating system with Ansible, see the
+[Ansible demo](https://github.com/hillab-dev/hillab-demo-ansible).
+
 ## Before you start
 
 You need:
