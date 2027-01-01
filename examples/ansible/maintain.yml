@@ -4,8 +4,9 @@
 #
 #   ansible-playbook -i inventory.yml maintain.yml --ask-become-pass --ask-vault-pass
 #
-# Stations somebody else had already drained stay drained. If a step fails, the play stops and
-# this host's stations stay drained: fix the host, then run `hil lab requalify <station>` for each.
+# Stations somebody else had already drained stay drained, but not one whose drain is still waiting
+# for its job. If a step fails, the play stops and this host's stations stay drained, except those
+# whose canary passed: fix the host, then run `hil lab requalify <station>` for each.
 - name: Update bench hosts
   hosts: bench
   serial: 1

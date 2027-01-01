@@ -18,8 +18,8 @@ Two example playbooks are in
 | `maintain.yml` | Updates a host that's in use: drains its stations, updates and reboots it, and puts each station back once its canary passes |
 
 They use only what comes with Ansible itself, for bench hosts running Ubuntu or Debian. The
-coordinator isn't included: [set it up](deploying.md) first. On hosts with real
-boards the playbooks are [untested](platform-support.md#untested).
+coordinator isn't included: [set it up](deploying.md) first. With real boards
+on Debian, and on a Raspberry Pi, the playbooks are [untested](platform-support.md#untested).
 
 ## Before you start
 
@@ -75,9 +75,14 @@ read.
 
 - **udev rules**, for [hub power switching](bench-guide.md#let-hil-lab-switch-ports-without-root)
   and your probes. List the files in `hillab_udev_rules`.
+- **Packages**, such as [your own drivers](install.md#packages-your-tests-and-extensions-use). List
+  them in `hillab_packages`, each as a name on PyPI or a URL that pip accepts. The
+  playbooks put them back if an update of HIL Lab removes them.
+- **Environment variables**, such as a password that a station file reads with `env:NAME`. Put them
+  in `hillab_agent_env`, with the secret ones in the vault.
 - **Flash tools**, such as `nrfutil` or J-Link. Add tasks for them to `tasks/bench.yml`.
   [Building a bench](bench-guide.md#install-the-board-tools) lists what each kind of board uses. If
-  a tool isn't on the service's `PATH`, set `PATH` in `templates/agent.env.j2`.
+  a tool isn't on the service's `PATH`, set `PATH` in `hillab_agent_env`.
 
 ## Set up a bench host
 
@@ -85,13 +90,38 @@ read.
 ansible-playbook -i inventory.yml bench.yml --ask-become-pass --ask-vault-pass
 ```
 
-On the coordinator, `hil status` should then list the agent as `ok` with its stations. Under it is
-what the host can reach: look for `serial`, and for the tools your boards use. Then check the
-boards themselves with [`hil lab check`](bench-guide.md#check-the-bench) on the host.
+The playbook ends by checking that the agent registered with the coordinator. On the coordinator,
+`hil status` then lists the agent as `ok` with its stations. Under it is what the host can reach:
+look for `serial`, and for the tools your boards use. A tool you install later shows up within 10
+minutes. Then check the boards themselves with [`hil lab check`](bench-guide.md#check-the-bench) on
+the host.
 
 You can run it again at any time, and it changes only what differs from the files. If that's
 something the agent uses, it restarts the agent, which breaks a job that is running. Once a host is
 taking jobs, use `maintain.yml` instead.
+
+### Move an agent you set up by hand
+
+To keep the agent's name, and so its stations and their history:
+
+1. On the coordinator, run `hil lab drain <station>` for each of the host's stations, and wait
+   until `hil lab list` shows them `drained`.
+2. On the host, stop the old agent and its service. Two agents can't share the boards.
+3. Make a token with a new name. An agent's name [belongs to the token](remote-agent.md#agent-names-and-their-tokens)
+   that first registered it, so bind it to the new one:
+
+    ```sh
+    hil token create bench1-ansible --scope agent
+    hil agent disown bench1
+    hil agent adopt bench1 --token bench1-ansible
+    ```
+
+    If the old token was restricted to a lab, give the new one the same `--lab`.
+
+4. Run `bench.yml`, then `hil lab requalify <station>` for each station.
+
+The playbook keeps the station files in `~/bench/lab` and the agent's home in
+`~/.local/share/hillab`. If the old agent used other directories, they stay as they were.
 
 ## Update a host that's in use
 
@@ -108,12 +138,22 @@ One host at a time, it:
 5. runs `hil lab requalify` on each station, which returns it to scheduling only if its canary
    passes three times
 
-A station without a canary goes back without a check. A station that someone had already drained
-stays drained.
+While a board is drained, a job that needs it and finds no other station that fits ends `broken` with
+the reason `no_healthy_station`. It doesn't wait, so update a host when nothing is queued for
+boards that only it has.
+
+The last step can take several minutes for each station, because a canary may write a whole system
+image each time. Ansible prints nothing until a station is done. `hil status` on the coordinator
+shows the one being checked with `owner requalify`.
+
+A station without a canary goes back without a check. A station that `hil lab list`
+already shows as `drained` stays drained. One that is still busy when someone asks to drain it
+doesn't count, and the playbook puts it back.
 
 If a step fails, the play stops before the next host, and the stations it drained don't take jobs.
-Fix the problem, then run `hil lab requalify <station>` for each one. Running the playbook again
-doesn't put them back, because it sees them as drained by someone else.
+If a canary fails, that station stays drained, and the host's other stations go back once theirs
+pass. Fix the problem, then run `hil lab requalify <station>` for each one still drained. Running
+the playbook again doesn't put them back, because it sees them as drained by someone else.
 
 To update HIL Lab, upgrade the [coordinator](operating.md#upgrading) first, change
 `hillab_version`, then run `maintain.yml`. The coordinator may refuse the older agents until
@@ -180,6 +220,9 @@ handles this. If you added the user to `dialout` by hand, reboot, or run
 **A board is missing after an update.** A new kernel can come without a driver the old one had. On
 Ubuntu, the USB serial driver can be in a separate package, `linux-modules-extra`, installed only
 for the old kernel. Check that `/dev/serial/by-id` lists the board.
+
+**The agent can't register, with `HTTP 409`.** Its name belongs to another token.
+[Move an agent you set up by hand](#move-an-agent-you-set-up-by-hand) has the commands.
 
 **"No agent called ..."** `maintain.yml` found no agent with the host's name. Run `bench.yml`
 first, or if you set the agent up by hand, give the host the same name in Ansible's inventory.

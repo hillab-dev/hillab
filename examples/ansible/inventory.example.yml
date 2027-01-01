@@ -8,6 +8,11 @@ all:
           ansible_user: hil
           # The station files for this host: a directory beside the playbooks, copied to the host
           hillab_lab_dir: lab/bench1
+          # Only if your boards need them:
+          # hillab_udev_rules: [udev/52-hillab-uhubctl.rules]   # files beside the playbooks
+          # hillab_packages: [my-bench-drivers]                 # installed next to HIL Lab
+          # hillab_agent_env:                                   # the agent's environment
+          #   PLUG_PASSWORD: "{{ vault_plug_password }}"
       vars:
         hillab_version: "0.24.4"                   # the same version as the coordinator
         hillab_coordinator_url: http://192.0.2.10:8470
