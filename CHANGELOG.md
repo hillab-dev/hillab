@@ -4,6 +4,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.24.4 (the Zephyr SDK installs on a clean machine)
+
 - Installing the Zephyr SDK no longer needs Zephyr's Python modules beside the machine's own `west`.
   HIL Lab uses the `west` of the workspace it built. Such a build used to end `broken`
   (`environment_failed`).
