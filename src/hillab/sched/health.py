@@ -174,6 +174,7 @@ class HealthKeeper:
         if not ok and results and results[-1].code in NO_VERDICT | DEVICE_CODES:
             return RequalifyResult(False, results)  # the link or cable, not the board: no verdict
         if ok:
+            self._worked(sid)
             self.book.end_drains(sid, drains)
             self.book.set_state(sid, "requalify_pass", f"{n} canary cycles passed")
         else:
@@ -188,6 +189,15 @@ class HealthKeeper:
         shouldn't wait for it (it isn't counted against the station either)."""
         return time.monotonic() < self._link_wait.get(sid, 0.0)
 
+    def _worked(self, sid: str) -> None:
+        """The station's canary passed, so it got through the equipment in front of it. A station
+        without one passes too, but that says nothing about its hub."""
+        equipment = self.book.equipment
+        if equipment is None or self.inventory is None:
+            return
+        if self.inventory.get(sid).canary is not None:
+            equipment.worked(sid)
+
     def _report(self, sid: str, res: CanaryResult) -> None:
         equipment = self.book.equipment
         if not res.ok and res.equipment and equipment is not None:
@@ -199,8 +209,8 @@ class HealthKeeper:
             log.warning("canary %s: charged to %s (%s): %s", sid, pid, res.code, res.message)
             self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
             return
-        if res.ok and equipment is not None:
-            equipment.worked(sid)
+        if res.ok:
+            self._worked(sid)
         pid = None
         if not res.ok and res.code not in NO_VERDICT and equipment is not None:
             pid = equipment.gone_near(sid)

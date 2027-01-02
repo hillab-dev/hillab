@@ -179,6 +179,47 @@ def test_a_hub_that_vanishes_is_charged_at_once(home, hub_lab):
         d.stop()
 
 
+def _hub_gone_and_back(d: Daemon) -> None:
+    assert d.equipment is not None
+    _wait(lambda: d.equipment.state(HUB).seen == "1-5", "the hub to be seen")
+    FakeBoard("hub-1-1.2").update(seen=None)
+    _wait(lambda: d.equipment.state(HUB).state == "suspect", "the hub to go suspect")
+    FakeBoard("hub-1-1.2").update(seen="1-9")
+    _wait(lambda: d.equipment.state(HUB).seen == "1-9", "the hub to be seen again")
+    assert d.equipment.state(HUB).state == "suspect"  # nothing has got through it yet
+
+
+def test_a_requalify_that_passes_clears_its_hub(home, hub_lab):
+    """#302: only when every cycle passed, since one that fails may be the hub's again."""
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.equipment is not None
+        _hub_gone_and_back(d)
+        FakeBoard("nrf-a").update(flash_failures=1)
+        assert not d.requalify(A)["ok"]
+        assert d.equipment.state(HUB).state == "suspect"
+        assert d.requalify(A)["ok"]
+        assert d.equipment.state(HUB).state == "ready" and d.equipment.state(HUB).faults == 0
+    finally:
+        d.stop()
+
+
+def test_a_station_without_a_canary_clears_no_hub(home, hub_lab):
+    """Its canary "passes" without touching the board or the hub (#302)."""
+    hub_lab.get(A).canary = None
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.equipment is not None
+        _hub_gone_and_back(d)
+        assert d.requalify(A)["ok"]
+        _canary(d, A)
+        assert d.equipment.state(HUB).state == "suspect" and d.equipment.state(HUB).faults == 1
+    finally:
+        d.stop()
+
+
 def test_a_canary_that_fails_as_its_hub_goes_is_the_hubs(home, hub_lab):
     """Dec 20 on the Pi: a reflash failed as the hub's cable was pulled, and its station was
     made suspect. A fault on a board whose hub just left USB is the hub's."""
