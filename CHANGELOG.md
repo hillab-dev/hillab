@@ -2,14 +2,21 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.26.0 (everyone's drains are kept)
+
+When you upgrade a coordinator:
+
+- It migrates its index to schema version 8 when it starts. Back up first.
+- The example `maintain.yml` of this release needs a coordinator of this release. With an older one
+  its last step fails, and the host's stations stay drained.
+
+What's new:
 
 - A drain that waits for a busy station is kept when the coordinator restarts. It used to be
   forgotten, and the station went on taking jobs.
 - Several people can drain the same station, and `hil status` shows who asked and why.
   `hil lab requalify --drained-for "<reason>"` ends only the drain with that reason. The example
-  `maintain.yml` uses it, so a station that somebody drains while the playbook runs stays drained. It
-  needs a coordinator of this release.
+  `maintain.yml` uses it, so a station that somebody drains while the playbook runs stays drained.
 - A hub or network plug marked `suspect` is `ready` again after `hil lab requalify` passes the canary
   of a station behind it. It used to wait for the next job. A station without a canary no longer
   clears the mark.
