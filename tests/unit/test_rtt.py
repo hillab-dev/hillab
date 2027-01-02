@@ -62,7 +62,7 @@ class Link:
 def chip(monkeypatch):
     c = Chip()
     monkeypatch.setattr(rtt, "RETRY_S", 0.01)
-    monkeypatch.setattr(RttConsole, "_connect", lambda self: Link(c))
+    monkeypatch.setattr(RttConsole, "_connect", lambda self, gen: Link(c))
     return c
 
 
@@ -210,52 +210,94 @@ def test_the_console_lets_go_of_the_probe_while_the_boards_power_is_off(chip, mo
 
 
 class Region:
-    def __init__(self, start, length, is_ram=True):
-        self.start, self.length, self.is_ram = start, length, is_ram
+    def __init__(self, start, length, is_ram=True, is_default=False):
+        self.start, self.length, self.is_ram, self.is_default = start, length, is_ram, is_default
 
 
 class Block:
-    """pyOCD's control block search: found only in the range that holds ``at``."""
+    """pyOCD's control block, at the address it was given."""
 
-    at: int | None = 0x20000410
-    searched: list = []
-
-    def __init__(self, address=None, size=None):
-        self.address, self.size = address, size
+    def __init__(self, address):
+        self.address, self.started = address, False
 
     @classmethod
     def from_target(cls, target, address=None, size=None):
-        return cls(address, size)
+        return cls(address)
 
     def start(self):
-        Block.searched.append(self.address)
-        if self.address is None:  # pyOCD's default region: the first RAM, SRAMX on an MCXA153
-            raise RuntimeError("Control block not found")
-        if self.at is None or not (self.address <= self.at < self.address + self.size):
-            raise RuntimeError("Control block not found")
+        self.started = True
 
 
 class Target:
-    memory_map = [
-        Region(0x0, 0x20000, is_ram=False),
-        Region(0x04000000, 0x2000),
-        Region(0x20000000, 0x6000),
-    ]
+    """An MCXA153: pyOCD's default RAM is SRAMX, and Zephyr's block is in SRAM."""
+
+    def __init__(self, at=None, unreadable=()):
+        self.at, self.unreadable, self.reads = at, unreadable, []
+        self.memory_map = [
+            Region(0x0, 0x20000, is_ram=False),
+            Region(0x20000000, 0x6000),
+            Region(0x04000000, 0x2000, is_default=True),
+        ]
+
+    def read_memory_block8(self, address, size):
+        self.reads.append((address, size))
+        if any(address <= u < address + size for u in self.unreadable):
+            raise RuntimeError("memory read failed")
+        data = bytearray(size)
+        for i, c in enumerate(rtt.BLOCK_ID):
+            if self.at is not None and 0 <= self.at + i - address < size:
+                data[self.at + i - address] = c
+        return list(data)
 
 
-def test_the_control_block_is_found_in_ram_pyocd_does_not_search(monkeypatch):
-    """The MCXA153: pyOCD looks in SRAMX only; Zephyr's block is in SRAM."""
-    monkeypatch.setattr(Block, "searched", [])
-    cb = rtt.find_control_block(Target(), Block)
-    assert cb.address == 0x20000000
-    assert Block.searched == [None, 0x04000000, 0x20000000]  # never the flash
+# in the middle of a read, and split across two
+@pytest.mark.parametrize("at", [0x20000410, 0x20000000 + rtt.CHUNK - 4, 0x20005FF0])
+def test_the_control_block_is_found_in_ram_pyocd_does_not_search(at):
+    target = Target(at)
+    cb = rtt.find_control_block(target, Block)
+    assert (cb.address, cb.started) == (at, True)
+    assert target.reads[0][0] == 0x04000000  # the default region first
+    assert len({a for a, _ in target.reads}) == len(target.reads)  # nothing twice
+    assert all(a >= 0x04000000 for a, _ in target.reads)  # never the flash
 
 
-def test_no_control_block_anywhere_raises_the_first_error(monkeypatch):
-    monkeypatch.setattr(Block, "searched", [])
-    monkeypatch.setattr(Block, "at", None)
+def test_ram_that_cannot_be_read_does_not_hide_the_block_elsewhere():
+    target = Target(0x20000410, unreadable=(0x04000000,))
+    assert rtt.find_control_block(target, Block).address == 0x20000410
+    with pytest.raises(RuntimeError, match="memory read failed"):
+        rtt.find_control_block(Target(None, unreadable=(0x04000000,)), Block)
+
+
+def test_no_control_block_anywhere_is_an_error():
+    target = Target()
     with pytest.raises(RuntimeError, match="Control block not found"):
-        rtt.find_control_block(Target(), Block)
+        rtt.find_control_block(target, Block)
+    assert sum(size for _, size in target.reads) == 0x8000  # all of the RAM, once
+
+
+def test_a_search_lets_go_of_the_probe_when_it_is_needed(monkeypatch):
+    """An nRF52840 DK without RTT firmware: a flash waited 35 s for the search to end, and the
+    warning came only after it."""
+    import time
+
+    class SlowLink:
+        def __init__(self, uid, target, frequency, check):
+            slow = Target()
+            slow.memory_map = [Region(0x20000000, 10_000 * rtt.CHUNK)]
+            read = slow.read_memory_block8
+            slow.read_memory_block8 = lambda a, n: (time.sleep(0.01), read(a, n))[1]
+            rtt.find_control_block(slow, Block, check)
+
+    monkeypatch.setattr(rtt, "_Link", SlowLink)
+    monkeypatch.setattr(rtt, "NO_BLOCK_NOTE_S", 0.1)
+    con = RttConsole(target="nrf52840").open()
+    try:
+        _wait(lambda: con._standing is not None)  # while still searching
+        start = time.monotonic()
+        con.pause()
+        assert time.monotonic() - start < 1
+    finally:
+        con.close()
 
 
 def test_an_image_with_no_rtt_says_so_and_spares_the_board(chip):
@@ -299,3 +341,49 @@ def test_an_image_fault_does_not_count_against_the_board(tmp_path):
     assert book.acquire("l/a", "j", lease=True)
     book.report_job("l/a", rec, True)
     assert book.health("l/a") == 0.0
+
+
+def _wait(what, seconds=2.0):
+    import time
+
+    end = time.monotonic() + seconds
+    while not what():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.01)
+
+
+def test_says_when_there_is_no_control_block_and_when_one_appears(chip, monkeypatch):
+    monkeypatch.setattr(rtt, "NO_BLOCK_NOTE_S", 0.05)
+    chip.running.clear()
+    con = RttConsole(target="nrf52840").open()
+    notes = []
+    try:
+        con.watch_notes(lambda text, standing: notes.append((text, standing)))
+        _wait(lambda: notes)
+        assert "no RTT control block" in notes[0][0] and notes[0][1]
+        # whoever starts watching later is told too, until it's found
+        assert con.watch_notes(lambda *_: None) == notes[0][0]
+        chip.running.set()
+        _wait(lambda: len(notes) > 1)
+        assert notes[1:] == [("rtt: found the RTT control block", False)]
+        assert con.watch_notes(lambda *_: None) is None
+    finally:
+        con.close()
+
+
+def test_a_missing_probe_is_not_a_missing_control_block(chip, monkeypatch):
+    monkeypatch.setattr(rtt, "NO_BLOCK_NOTE_S", 0.05)
+    monkeypatch.setattr(rtt, "GONE_AFTER_S", 0.3)
+    chip.probe = False
+    con = RttConsole(target="nrf52840").open()
+    try:
+        _wait(lambda: con._gone is not None)
+        assert con._standing is None
+    finally:
+        con.close()
+
+
+def test_describes_its_probe_and_target():
+    con = RttConsole(target="nrf52840", serial="000683930094", channel=1)
+    assert con.describe() == "rtt through probe 683930094, target nrf52840, channel 1"
+    assert "only probe" in RttConsole(target="mcxa153").describe()

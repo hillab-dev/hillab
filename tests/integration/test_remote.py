@@ -697,6 +697,27 @@ def _remote_console():
     return con, stream
 
 
+def test_a_console_says_what_the_agent_opened_and_passes_on_its_notes():
+    con, stream = _remote_console()
+    notes = []
+    con.watch_notes(lambda text, standing: notes.append((text, standing)))
+    stream(
+        [
+            {"t": "about", "d": "serial /dev/ttyACM0 at 115200 baud"},
+            {"t": "note", "d": "no block", "standing": True},
+            {"t": "data", "d": "hello\n", "at": 1.0},
+        ]
+    )
+    assert con.describe() == "serial /dev/ttyACM0 at 115200 baud"
+    assert notes == [("no block", True)] and con.output == "hello\n"
+
+    # an agent of an earlier release only sends output: the driver's name, without a wait
+    old, stream = _remote_console()
+    old._driver = "serial"
+    stream([{"t": "data", "d": "hello\n", "at": 1.0}])
+    assert old.describe() == "serial"
+
+
 def test_a_late_banner_does_not_hide_a_board_that_went_silent_after_the_command():
     # CI (remote mode): the boot banner left the board before the test's command but reached
     # the coordinator after it, so a hung firmware read as "answered something, then timed out"

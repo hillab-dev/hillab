@@ -47,6 +47,20 @@ class SerialConsole(Console):
         self._gen = 0
         self.device: str | None = None  # what self.port resolved to when last opened
 
+    def describe(self) -> str:
+        from hillab.station import ports
+
+        port = self.port
+        if ports.is_network(port):
+            from urllib.parse import urlsplit
+
+            # the address without a user, password or options
+            url = urlsplit(port)
+            port = f"{url.scheme}://{url.netloc.rpartition('@')[2]}"
+        elif self.device not in (None, port):
+            port = f"{port} ({self.device})"
+        return f"{self.name} {port} at {self.baud} baud"
+
     def _open(self) -> None:
         self._connect()
 

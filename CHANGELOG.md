@@ -9,6 +9,14 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `bench.yml` fails if the agent doesn't register with the coordinator. It used to end without an
   error when the agent's name belonged to another token. [Using
   Ansible](https://hillab.run/docs/ansible/) has the steps to move an agent you set up by hand.
+- `hil lab console` says what it opened: the driver with its port and baud rate, or its debug probe
+  and target. On an RTT console it also warns when the board has no RTT control block, instead of
+  staying silent. Both go to stderr. Anyone who may lease the station sees its port or probe serial
+  number there.
+- Flashing a board whose RTT console finds no control block starts at once. It could wait half a minute
+  for the search of the board's RAM to end.
+- A console driver can have a `describe()` method for that line. See [writing
+  drivers](https://hillab.run/docs/writing-drivers/#optional-methods).
 
 ## 0.24.4 (the Zephyr SDK installs on a clean machine)
 

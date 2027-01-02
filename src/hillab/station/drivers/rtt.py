@@ -17,12 +17,15 @@ from __future__ import annotations
 import contextlib
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, Console, DeviceGone, DriverError, ExpectTimeout
 
+BLOCK_ID = b"SEGGER RTT"  # what the control block starts with
+CHUNK = 1024  # bytes of RAM per read while looking for it
 POLL_S = 0.02  # between reads of the up channel while it has nothing
 SEND_TIMEOUT_S = 5.0  # for the board to take what's sent (its down buffer is small)
 RETRY_S = 0.5  # between attempts to attach while the probe, chip or control block isn't there
@@ -31,6 +34,9 @@ RETRY_S = 0.5  # between attempts to attach while the probe, chip or control blo
 # A probe that was attached and then disappears is gone at once: the console lets go of the
 # probe for power cycles and flashing, so nothing else takes it off the bus.
 GONE_AFTER_S = 10.0
+# How long the probe may be there without a control block before whoever watches the console is
+# told: firmware that has one sets it up well within this, a reset or a flash included.
+NO_BLOCK_NOTE_S = 5.0
 
 
 def pyocd_serial(serial: str) -> str:
@@ -38,33 +44,55 @@ def pyocd_serial(serial: str) -> str:
     return serial.lstrip("0") or serial
 
 
-def find_control_block(target: Any, block_type: Any) -> Any:
-    """The RTT control block, started: in pyOCD's default RAM region, else in each RAM region of
-    the target's memory map. pyOCD searches only the default one, which isn't always where the
-    firmware's RAM is: the MCXA153's is SRAMX at 0x04000000, and Zephyr puts the block in SRAM
-    at 0x20000000. Raises what the default region's search raised if no region has it (the
-    firmware hasn't set the block up yet, or has no RTT)."""
-    cb = block_type.from_target(target)
-    try:
-        cb.start()
-        return cb
-    except Exception as first:
-        for region in target.memory_map:
-            if not getattr(region, "is_ram", False):
-                continue
-            cb = block_type.from_target(target, address=region.start, size=region.length)
-            try:
+class _Stopped(Exception):
+    """The console wants its probe back, in the middle of a search."""
+
+
+def _find_id(target: Any, start: int, length: int, check: Callable[[], None]) -> int | None:
+    """The address of the control block's ID in a RAM region."""
+    tail = b""
+    for at in range(start, start + length, CHUNK):
+        check()
+        data = tail + bytes(target.read_memory_block8(at, min(CHUNK, start + length - at)))
+        if (i := data.find(BLOCK_ID)) >= 0:
+            return at - len(tail) + i
+        tail = data[-(len(BLOCK_ID) - 1) :]
+    return None
+
+
+def find_control_block(
+    target: Any, block_type: Any, check: Callable[[], None] = lambda: None
+) -> Any:
+    """The RTT control block, started: in the chip's default RAM region, else in each other RAM
+    region of its memory map. pyOCD's own search covers only the default one, which isn't always
+    where the firmware's RAM is: the MCXA153's is SRAMX at 0x04000000, and Zephyr puts the block
+    in SRAM at 0x20000000. It also can't be stopped, and where there's no block it reads all of
+    the RAM: half a minute for an nRF52840's 256 KB through its J-Link. ``check`` is called
+    between reads, and ends the search by raising. Raises the first region's error if no region
+    has the block (the firmware hasn't set it up yet, or has no RTT)."""
+    regions = [r for r in target.memory_map if getattr(r, "is_ram", False)]
+    regions.sort(key=lambda r: not getattr(r, "is_default", False))  # the rest keep their order
+    first: Exception | None = None
+    for region in regions:
+        try:
+            address = _find_id(target, region.start, region.length, check)
+            if address is not None:
+                cb = block_type.from_target(target, address=address)
                 cb.start()
-            except Exception:
-                continue
-            return cb
-        raise first
+                return cb
+        except _Stopped:
+            raise
+        except Exception as e:
+            first = first or e
+    raise first or RuntimeError("Control block not found")
 
 
 class _Link:
     """One pyOCD session on the probe, with the RTT control block found in it."""
 
-    def __init__(self, uid: str | None, target: str, frequency: int | None):
+    def __init__(
+        self, uid: str | None, target: str, frequency: int | None, check: Callable[[], None]
+    ):
         from pyocd.core.helpers import ConnectHelper  # pyright: ignore[reportMissingImports]
         from pyocd.debug.rtt import GenericRTTControlBlock  # pyright: ignore[reportMissingImports]
 
@@ -85,7 +113,7 @@ class _Link:
         try:
             if session.board is None:
                 raise DriverError("pyocd opened no board for RTT", code="device_gone")
-            cb = find_control_block(session.board.target, GenericRTTControlBlock)
+            cb = find_control_block(session.board.target, GenericRTTControlBlock, check)
         except Exception:
             self.close()
             raise
@@ -126,6 +154,12 @@ class RttConsole(Console):
         self.found = False  # the control block was found since the reader last started
         self.paused = False  # let go of the probe while the board's power is off (handle.py)
 
+        self._no_block_since: float | None = None  # the probe's there, with no block since then
+
+    def describe(self) -> str:
+        probe = f"probe {self._uid()}" if self.probe_serial else "the only probe attached"
+        return f"{self.name} through {probe}, target {self.target}, channel {self.channel}"
+
     @property
     def probe_serial(self) -> str | None:
         """The probe this console reads through: a flash driver on it borrows it (handle.py)."""
@@ -136,9 +170,28 @@ class RttConsole(Console):
 
     # ------------------------------------------------------------------ the probe
 
-    def _connect(self) -> Any:
-        """A link to the chip with its control block found (tests replace this)."""
-        return _Link(self._uid(), self.target, self.frequency)
+    def _connect(self, gen: int) -> Any:
+        """A link to the chip with its control block found, for the reader ``gen`` (tests replace
+        this)."""
+
+        def check() -> None:  # called only while the probe answers
+            if self._closed or gen != self._gen:
+                raise _Stopped
+            self._look_for_block()
+
+        return _Link(self._uid(), self.target, self.frequency, check)
+
+    def _look_for_block(self) -> None:
+        """Still no control block, with the probe there: says so once it has been a while."""
+        now = time.monotonic()
+        if self._no_block_since is None:
+            self._no_block_since = now
+        elif self._standing is None and now - self._no_block_since >= NO_BLOCK_NOTE_S:
+            self._note(
+                "rtt: no RTT control block found yet. Is the board running, and its firmware "
+                "built with an RTT console? Still looking",
+                standing=True,
+            )
 
     def _drop(self) -> None:
         link, self._link = self._link, None
@@ -155,14 +208,20 @@ class RttConsole(Console):
                     with self._lock:
                         if gen != self._gen:
                             return
-                        self._link = self._connect()
+                        self._link = self._connect(gen)
                     self.attached.set()
                     self.found = True
                     missing_since = None
+                    self._no_block_since = None
                     seen = True
+                    if self._standing is not None:
+                        self._note("rtt: found the RTT control block", standing=False)
+                except _Stopped:
+                    return
                 except Exception as e:
                     if isinstance(e, DriverError) and e.code == "device_gone":  # no probe
                         now = time.monotonic()
+                        self._no_block_since = None
                         if missing_since is None:
                             missing_since = now
                         if seen or now - missing_since >= GONE_AFTER_S:
@@ -174,6 +233,7 @@ class RttConsole(Console):
                             return
                     else:
                         missing_since = None
+                        self._look_for_block()
                     time.sleep(RETRY_S)  # the chip is resetting, off, or not yet running RTT
                     continue
             try:
@@ -193,6 +253,7 @@ class RttConsole(Console):
 
     def _start(self) -> None:
         self._gen += 1
+        self._no_block_since = None
         self.found = False  # a flash or power cycle since: the new firmware's block
         self._thread = threading.Thread(
             target=self._reader, args=(self._gen,), name=f"rtt:{self.target}", daemon=True

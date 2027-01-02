@@ -188,9 +188,9 @@ def lab_console(
 ) -> None:
     """A leased station's console, interactive: what you type goes to the board; Ctrl-] leaves.
 
-    Without a terminal, what comes on stdin is sent, and the command leaves a second after it
-    ends."""
-    from hillab.station.drivers.base import DriverError
+    It says first, on stderr, what it opened: the driver and its port, or its probe. Without a
+    terminal, what comes on stdin is sent, and the command leaves a second after it ends."""
+    from hillab.station.drivers.base import DriverError, described
 
     with _station(
         station, url=url, inventory=inventory, home=home, open_consoles=False, short=True
@@ -203,6 +203,7 @@ def lab_console(
             console = node.console.open()
         except DriverError as e:
             raise _fail(e) from e
+        typer.echo(f"[{role}: {described(console)}]", err=True)
         copy = log.expanduser().open("a", encoding="utf-8") if log else None
         try:
             _attach(console, copy)
@@ -231,6 +232,15 @@ def _attach(console: Any, copy: Any) -> None:
             out.flush()
             gone.set()
 
+    def note(text: str, standing: bool) -> None:
+        from hillab.report.evidence import clean
+
+        # \r: the terminal is raw while someone types
+        sys.stderr.write(f"\r\n[{clean(text)}]\r\n")
+        sys.stderr.flush()
+
+    if standing := console.watch_notes(note):
+        note(standing, True)
     console.subscribe(tap)
     try:
         if not sys.stdin.isatty():
@@ -268,6 +278,7 @@ def _attach(console: Any, copy: Any) -> None:
             out.write("\r\n")
     finally:
         console.unsubscribe(tap)
+        console.unwatch_notes(note)
 
 
 def _keys_windows(console: Any, gone: Any) -> None:
