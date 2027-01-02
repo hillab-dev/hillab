@@ -706,6 +706,7 @@ def station_json(st: Station) -> dict[str, Any]:
             device.pop("boot", None)
         if device.get("consoles") is None:
             device.pop("consoles", None)
+        device.pop("probe", None)  # only the host it's attached to needs it
     return d
 
 

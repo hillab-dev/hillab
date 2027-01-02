@@ -301,17 +301,27 @@ evidence:
       power cycle. Both cores of an nRF5340 DK, through resets, a power cycle and a flash of the
       application core; after the flash, the network core's check failed once on missing characters,
       which pyserial alone loses too. An FRDM-IMX93's Linux port through two boots and a power cut, and
-      with its Cortex-M33 port, the M33 started from U-Boot, through a power cut. One console on an
+      with its Cortex-M33 port, the M33 started from U-Boot and then from Linux (booted after U-Boot's
+      `prepare_mcore`, without which Linux froze), each through a power cut. One console on an
       FRDM-MCXA153 and an ESP32-C3 DevKit. With the nRF52840 DK, a 0.24.3 client and a 0.24.3
-      coordinator, which see the default console. Not tried: a 0.24.3 agent, Windows, a board attached
-      to a Mac
+      coordinator, which see the default console, and a 0.24.3 agent with its one console. An nRF54L15
+      DK's two ports on a Windows agent, one of them silent, through a flash and resets. An nRF9160 DK
+      on a Mac, serial and RTT: with its cable pulled, both consoles reported the board gone
   - on: "`hil lab identify`"
     date: 2027-01-02
     what: >-
       An nRF54L15 DK on a Raspberry Pi 4 agent, with no console in its entry and then with the silent
       port: it picked the second of two both times. An ESP32-C3 DevKit there, whose flash tool and
-      console share a port. An nRF9160 DK on a Mac as a local station: the first of three. Not tried:
-      Windows, a board with two consoles that print
+      console share a port. An nRF9160 DK on a Mac as a local station: the first of three. An nRF54L15
+      DK on a Windows agent: the second of two. An nRF52840 DK with a serial and two RTT consoles in
+      its entry, which all printed. Not tried: two serial ports that print
+  - on: Several RTT consoles on one debug probe
+    date: 2027-01-02
+    what: >-
+      Two RTT channels and the serial port at once. An nRF52840 DK on a Raspberry Pi 4 agent, through a
+      flash, resets, a power cycle, and a flash during both consoles' search for a control block. An
+      nRF9160 DK on a Mac, through a flash and a reset, with the device's `probe` naming its on-board
+      J-Link. The nRF52840 DK's agent with a 0.24.3 coordinator, which sees the default console. Not tried: a separate J-Link on a debug connector, a CMSIS-DAP probe
   - on: Ansible playbooks
     what: >-
       Both, with ansible-core 2.21 and HIL Lab 0.19.0, on two Ubuntu 24.04 virtual machines with

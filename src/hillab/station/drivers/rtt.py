@@ -9,7 +9,8 @@ The control block exists only once the firmware has set it up, and moves or rese
 flash, reset and power cycle: the reader reattaches whenever reading fails, and keeps trying
 while the probe or the chip is away. Output written before it finds the block stays in the
 channel's buffer and is read then. Flashing through the same probe pauses the console first
-(the probe is opened by one program at a time), as a shared serial port is.
+(the probe is opened by one program at a time), as a shared serial port is. Consoles on several
+channels of one probe share a session (``station/probes.py``).
 """
 
 from __future__ import annotations
@@ -22,12 +23,14 @@ from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
+from hillab.station import probes
 from hillab.station.drivers.base import ActionLog, Console, DeviceGone, DriverError, ExpectTimeout
 
 BLOCK_ID = b"SEGGER RTT"  # what the control block starts with
 CHUNK = 1024  # bytes of RAM per read while looking for it
 POLL_S = 0.02  # between reads of the up channel while it has nothing
 SEND_TIMEOUT_S = 5.0  # for the board to take what's sent (its down buffer is small)
+TURN_S = 0.25  # between looks at whether to go on waiting for another console on the probe
 RETRY_S = 0.5  # between attempts to attach while the probe, chip or control block isn't there
 # How long a probe not yet seen since the console started may be missing before it counts as
 # gone (device_gone): a J-Link takes a few seconds to enumerate after its board is powered on.
@@ -80,7 +83,7 @@ def find_control_block(
                 cb = block_type.from_target(target, address=address)
                 cb.start()
                 return cb
-        except _Stopped:
+        except (_Stopped, probes.Yield):
             raise
         except Exception as e:
             first = first or e
@@ -147,7 +150,8 @@ class RttConsole(Console):
         self.channel = int(channel)
         self.frequency = frequency
         self._link: Any = None
-        self._lock = threading.Lock()  # the probe: the reader and send() take turns
+        # the probe, shared with the other RTT consoles on it: everyone takes turns
+        self.probe_owner = probes.owner(self._uid())
         self._thread: threading.Thread | None = None
         self._gen = 0
         self.attached = threading.Event()  # set while the control block is found
@@ -178,6 +182,7 @@ class RttConsole(Console):
             if self._closed or gen != self._gen:
                 raise _Stopped
             self._look_for_block()
+            self.probe_owner.check()
 
         return _Link(self._uid(), self.target, self.frequency, check)
 
@@ -194,10 +199,25 @@ class RttConsole(Console):
             )
 
     def _drop(self) -> None:
+        """The session stopped working, for the other consoles on the probe too."""
         link, self._link = self._link, None
         self.attached.clear()
-        if link is not None:
-            link.close()
+        self.probe_owner.failed(link)
+
+    def _attach(self, gen: int) -> Any:
+        """The probe's session: another console's, or a new one. While another console looks for
+        the control block, so does this one, as far as who watches it is concerned."""
+        while not self.probe_owner.turn.acquire(timeout=TURN_S):
+            if self._closed or gen != self._gen:
+                raise _Stopped
+            self._look_for_block()
+        try:
+            if self._closed or gen != self._gen:
+                raise _Stopped
+            self.probe_owner.check()
+            return self.probe_owner.link(self, lambda: self._connect(gen))
+        finally:
+            self.probe_owner.turn.release()
 
     def _reader(self, gen: int) -> None:
         missing_since: float | None = None  # since when pyOCD hasn't found the probe
@@ -205,10 +225,7 @@ class RttConsole(Console):
         while not self._closed and gen == self._gen:
             if self._link is None:
                 try:
-                    with self._lock:
-                        if gen != self._gen:
-                            return
-                        self._link = self._connect(gen)
+                    self._link = self._attach(gen)
                     self.attached.set()
                     self.found = True
                     missing_since = None
@@ -218,6 +235,9 @@ class RttConsole(Console):
                         self._note("rtt: found the RTT control block", standing=False)
                 except _Stopped:
                     return
+                except probes.Yield:
+                    time.sleep(POLL_S)  # whoever wants the probe gets it first
+                    continue
                 except Exception as e:
                     if isinstance(e, DriverError) and e.code == "device_gone":  # no probe
                         now = time.monotonic()
@@ -237,14 +257,13 @@ class RttConsole(Console):
                     time.sleep(RETRY_S)  # the chip is resetting, off, or not yet running RTT
                     continue
             try:
-                with self._lock:
+                with self.probe_owner.turn:
                     if gen != self._gen or self._link is None:
                         return
                     data = bytes(self._link.up[self.channel].read())
             except Exception:
                 # a reset or power cycle moved the block, or the probe went: find it again
-                with self._lock:
-                    self._drop()
+                self._drop()
                 continue
             if data:
                 self._feed(data)
@@ -262,11 +281,13 @@ class RttConsole(Console):
 
     def _stop(self) -> None:
         self._gen += 1
-        if self._thread is not None:
-            self._thread.join(timeout=5)
-            self._thread = None
-        with self._lock:
-            self._drop()
+        with self.probe_owner.wanted():
+            if self._thread is not None:
+                self._thread.join(timeout=5)
+                self._thread = None
+            self._link = None
+            self.attached.clear()
+            self.probe_owner.leave(self)
 
     # ------------------------------------------------------------------ console hooks
 
@@ -279,9 +300,9 @@ class RttConsole(Console):
     def _write(self, data: bytes) -> None:
         deadline = time.monotonic() + SEND_TIMEOUT_S
         while data:
-            with self._lock:
+            with self.probe_owner.turn:
                 link = self._link
-                if link is not None:
+                if self.probe_owner.current(link):
                     try:
                         n = link.down[self.channel].write(data)
                     except Exception as e:
@@ -346,7 +367,8 @@ class RttConsole(Console):
         if not self.probe_serial:
             return [(True, "rtt through the only probe attached")]
         uid = self._uid()
-        with self._lock:  # one user of the probe library at a time (the reader may be reading)
+        # one user of the probe library at a time (a reader may be reading)
+        with self.probe_owner.wanted(), self.probe_owner.turn:
             probes = ConnectHelper.get_all_connected_probes(blocking=False)
         if any(p.unique_id == uid for p in probes):
             return [(True, f"probe {uid} visible to pyocd for RTT")]

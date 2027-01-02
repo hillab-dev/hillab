@@ -57,7 +57,7 @@ def make(
         dict(cfg.settings),
         actions=actions,
         exec_=exec_,
-        serial=device.serial,
+        serial=device.probe or device.serial if slot in ("flash", "console") else device.serial,
         log_path=log_path,
     )
 

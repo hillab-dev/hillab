@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hillab.station import ports
+from hillab.station import ports, probes
 from hillab.station.drivers import instrument_role, make, make_instrument
 from hillab.station.drivers.base import ActionLog, Console, DriverError, FlashImage
 from hillab.station.inventory import Boot, Device, Station
@@ -77,8 +77,13 @@ class _ConsoleAwarePower:
         return out
 
     def _release(self) -> None:
+        affected = self._affected()
+        with probes.letting_go(affected):
+            self._let_go(affected)
+
+    def _let_go(self, affected: list[Any]) -> None:
         self._before = {}
-        for c in self._affected():
+        for c in affected:
             if _is_rtt(c):  # let go of the probe
                 if c.is_open and not getattr(c, "paused", False):
                     c.pause()
@@ -298,10 +303,12 @@ class Node:
         """Lend a shared port or probe to the flash tool, then take it back."""
         lent: list[Any] = []
         try:
-            for con in self._sharing():
-                if hasattr(con, "pause"):
-                    lent.append(con)
-                    con.pause()
+            sharing = self._sharing()
+            with probes.letting_go(sharing):
+                for con in sharing:
+                    if hasattr(con, "pause"):
+                        lent.append(con)
+                        con.pause()
             yield
         finally:
             failed: BaseException | None = None
@@ -404,8 +411,10 @@ class Node:
         return self._dut_id
 
     def close(self) -> None:
-        for con in self.consoles.drivers().values():
-            con.close()
+        consoles = self.consoles.drivers().values()
+        with probes.letting_go(consoles):
+            for con in consoles:
+                con.close()
         if self._gpio is not None:
             self._gpio.close()
         for inst in {id(i): i for i in (self._meter, *self.instruments.values())}.values():
