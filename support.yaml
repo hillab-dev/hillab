@@ -305,6 +305,13 @@ evidence:
       FRDM-MCXA153 and an ESP32-C3 DevKit. With the nRF52840 DK, a 0.24.3 client and a 0.24.3
       coordinator, which see the default console. Not tried: a 0.24.3 agent, Windows, a board attached
       to a Mac
+  - on: "`hil lab identify`"
+    date: 2027-01-02
+    what: >-
+      An nRF54L15 DK on a Raspberry Pi 4 agent, with no console in its entry and then with the silent
+      port: it picked the second of two both times. An ESP32-C3 DevKit there, whose flash tool and
+      console share a port. An nRF9160 DK on a Mac as a local station: the first of three. Not tried:
+      Windows, a board with two consoles that print
   - on: Ansible playbooks
     what: >-
       Both, with ansible-core 2.21 and HIL Lab 0.19.0, on two Ubuntu 24.04 virtual machines with
