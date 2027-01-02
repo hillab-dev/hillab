@@ -84,7 +84,8 @@ jobs:
   lint:
     # Also the tests that read the docs: commands and drivers they name exist (test_docs_claims),
     # docs/api.md is current (test_schemas), the old name stays in history (test_name), and the
-    # support tables match support.yaml and the drivers (test_support_tables). Ruff
+    # support tables match support.yaml and the drivers (test_support_tables), and the README
+    # has no relative link, which would break on PyPI (test_readme_links). Ruff
     # formats the Python in the docs' code blocks too.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -106,6 +107,7 @@ jobs:
           tests/unit/test_name.py tests/unit/test_support_tables.py
           tests/unit/test_docs_tables.py tests/unit/test_docs_markdown_copy.py
           tests/unit/test_docs_troubleshooting.py tests/unit/test_triage_cases.py
+          tests/unit/test_readme_links.py
       - name: the service files for agents and workers (deploy/agent)
         run: |
           mkdir -p ~/.local/bin ~/.config/hillab
