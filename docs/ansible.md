@@ -150,9 +150,9 @@ The last step can take several minutes for each station, because a canary may wr
 image each time. Ansible prints nothing until a station is done. `hil status` on the coordinator
 shows the one being checked with `owner requalify`.
 
-A station without a canary goes back without a check. A station that `hil lab list`
-already shows as `drained` stays drained. One that is still busy when someone asks to drain it
-doesn't count, and the playbook puts it back.
+A station without a canary goes back without a check. A station that somebody else drained before
+the playbook started stays drained, even if it was still busy then. `hil status` shows such a
+station with `drain pending` until its job or lease ends.
 
 If a step fails, the play stops before the next host, and the stations it drained don't take jobs.
 If a canary fails, that station stays drained, and the host's other stations go back once theirs
