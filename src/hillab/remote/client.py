@@ -413,13 +413,28 @@ class Playout:
             self.deliver(kind, payload)
 
 
+# How long a console just opened waits for the agent to say what it is, which it does first: a
+# round trip. An agent of an earlier release never says, and then it's the driver's name.
+ABOUT_S = 2.0
+
+
 class RemoteConsole(Console):
     """The coordinator's copy of a console on an agent."""
 
     name = "console"
 
-    def __init__(self, lease: _Lease, role: str, log_path: Path | None, actions: ActionLog):
+    def __init__(
+        self,
+        lease: _Lease,
+        role: str,
+        log_path: Path | None,
+        actions: ActionLog,
+        driver: str = "console",
+    ):
         super().__init__(log_path=log_path, actions=actions)
+        self._driver = driver
+        self._about: str | None = None  # what the agent said the console is
+        self._heard = threading.Event()  # the agent's first message came
         self._lease = lease
         self._role = role
         self._ws: Any = None
@@ -474,6 +489,11 @@ class RemoteConsole(Console):
         try:
             for raw in ws:
                 msg = json.loads(raw)
+                if msg.get("t") == "about":
+                    self._about = str(msg.get("d") or "")
+                elif msg.get("t") == "note":
+                    self._note(str(msg.get("d") or ""), bool(msg.get("standing")))
+                self._heard.set()
                 if msg.get("t") == "data":
                     at = msg.get("at")
                     if at is not None and msg["d"].strip():
@@ -503,6 +523,10 @@ class RemoteConsole(Console):
             self._set_gone(
                 AgentUnreachable(f"agent {self._lease.client.ref.name} closed the console stream")
             )
+
+    def describe(self) -> str:
+        self._heard.wait(ABOUT_S)
+        return self._about or self._driver
 
     def expect(self, pattern: str | re.Pattern[str], timeout: str | float = 10) -> re.Match[str]:
         start = time.monotonic()
@@ -698,7 +722,7 @@ class RemoteNode:
         driver = device.power.driver if device.power else "none"
         self.power: Any = RemoteSlot(self, "power", driver)
         self._console = (
-            RemoteConsole(lease, role, log_path, actions)
+            RemoteConsole(lease, role, log_path, actions, device.console.driver)
             if device.console and device.console.driver != "none"
             else None
         )

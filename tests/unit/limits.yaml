@@ -291,6 +291,8 @@ fixed:
       - station/drivers/meter.py:Ina219Meter.CONVERSION_S
       - station/drivers/meter.py:MAX_SAMPLES
       - station/drivers/rtt.py:GONE_AFTER_S
+      - station/drivers/rtt.py:NO_BLOCK_NOTE_S
+      - remote/client.py:ABOUT_S
       - station/drivers/rtt.py:SEND_TIMEOUT_S
       - station/drivers/serial.py:STALE_OPEN_S
       - station/drivers/uhubctl.py:UhubctlPower.enumeration_failed(since_s)

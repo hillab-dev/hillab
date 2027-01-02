@@ -266,6 +266,8 @@ def test_commands_from_other_terminals_share_the_held_lease(coordinator, tmp_pat
     r = _lab("console", "nrf-a", "--log", str(log), input="ping\n")
     assert r.exit_code == 0, r.output
     assert "pong" in r.output and "pong" in log.read_text()
+    # what it opened, on stderr and not in the log
+    assert "[dut: fake]" in r.stderr and "[dut:" not in r.stdout + log.read_text()
     r = _lab("reset", "nrf-a")
     assert r.exit_code == 0, r.output
     assert len(lb.agent.leases) == 1

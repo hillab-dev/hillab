@@ -78,7 +78,9 @@ hil lab console frdm-imx93 --log console.txt
   new image.
 - `lab console` is interactive: what you type goes to the board, and Ctrl-] leaves. Without a
   terminal it sends its standard input, so `echo help | hil lab console frdm-imx93` works
-  in a script.
+  in a script. It first says what it opened, such as the port and its baud rate, and on an RTT
+  console it warns when the running firmware has no RTT control block. Both go to standard error,
+  so they stay out of piped output.
 - Between commands the board stays as you left it: powered, flashed, booted. The station is torn
   down (powered off) only when the lease ends.
 

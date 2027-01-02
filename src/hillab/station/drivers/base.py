@@ -330,6 +330,17 @@ class SelfCheck(Protocol):
 # --- console engine -----------------------------------------------------------------------------
 
 
+def described(console: Any) -> str:
+    """What a console is, on one line to show a person: its ``describe()``, or its driver's name
+    when that fails. It can come from a plug-in or an agent, so control characters are dropped."""
+    try:
+        text = str(console.describe())
+    except Exception:
+        text = ""
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return text[:200] or str(getattr(console, "name", "console"))
+
+
 class Console:
     """Buffered console with ``expect``/``send``. Subclasses feed bytes via :meth:`_feed`.
 
@@ -356,6 +367,9 @@ class Console:
         self.actions = actions or ActionLog()
         # Listeners for everything received (the remote agent streams consoles with these).
         self._taps: list[Callable[[str, Any], None]] = []
+        # Listeners for what the driver has to say about the console itself (``watch_notes``).
+        self._watchers: list[Callable[[str, bool], None]] = []
+        self._standing: str | None = None
         # (end offset in _buf, time.monotonic() it arrived) per chunk, for matched_at
         self._arrivals: list[tuple[int, float]] = []
         self.matched_at: float | None = None
@@ -372,6 +386,31 @@ class Console:
     def _close(self) -> None: ...
     def _write(self, data: bytes) -> None:
         raise NotSupported("this console is read-only")
+
+    def describe(self) -> str:
+        """What this console is, on one line for whoever opens it, a lease holder on another
+        machine included: the driver and its port, say. Never a password."""
+        return self.name
+
+    def watch_notes(self, watch: Callable[[str, bool], None]) -> str | None:
+        """Call ``watch(text, standing)`` for every note from now on: what the driver says about
+        the console, apart from the board's output. Returns the note that still stands, if any."""
+        with self._cond:
+            self._watchers.append(watch)
+            return self._standing
+
+    def unwatch_notes(self, watch: Callable[[str, bool], None]) -> None:
+        with self._cond:
+            if watch in self._watchers:
+                self._watchers.remove(watch)
+
+    def _note(self, text: str, standing: bool) -> None:
+        """Tell the watchers. ``standing``: it holds until the next note, so whoever starts
+        watching later is told too."""
+        with self._cond:
+            self._standing = text if standing else None
+            for watch in self._watchers:
+                watch(text, standing)
 
     # public API
     def open(self) -> Console:

@@ -28,7 +28,13 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from hillab.remote.protocol import HEARTBEAT_S, LOST_S, PROTOCOL_VERSION, error_json
-from hillab.station.drivers.base import ActionLog, DriverError, FlashImage, NotSupported
+from hillab.station.drivers.base import (
+    ActionLog,
+    DriverError,
+    FlashImage,
+    NotSupported,
+    described,
+)
 from hillab.station.handle import StationHandle, open_station
 from hillab.station.inventory import Inventory, Station
 from hillab.station.lock import StationBusy, StationLock
@@ -878,6 +884,14 @@ def create_agent_app(agent: Agent) -> Any:
             )
             loop.call_soon_threadsafe(queue.put_nowait, msg)
 
+        def note(text: str, standing: bool) -> None:
+            msg = {"t": "note", "d": text, "standing": standing}
+            loop.call_soon_threadsafe(queue.put_nowait, msg)
+
+        # before any output; a coordinator of an earlier release passes over both kinds
+        await ws.send_text(json.dumps({"t": "about", "d": described(con)}))
+        if standing := con.watch_notes(note):
+            note(standing, True)
         backlog = con.subscribe(tap)
         if backlog:
             await ws.send_text(json.dumps({"t": "data", "d": backlog}))
@@ -898,6 +912,7 @@ def create_agent_app(agent: Agent) -> Any:
             pass
         finally:
             con.unsubscribe(tap)
+            con.unwatch_notes(note)
             sender.cancel()
 
     @app.websocket("/leases/{lease_id}/streams/tcp/{role}/{port}")
