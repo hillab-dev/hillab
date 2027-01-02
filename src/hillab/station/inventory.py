@@ -206,6 +206,8 @@ class Device(_Model):
         for name, cfg in named.items():
             if cfg.driver == "rtt":
                 s = cfg.settings
+                if "target" not in s:
+                    continue  # a lease holder's view, without settings; a file's is refused later
                 probe = str(s.get("probe") or s.get("serial") or self.probe or self.serial or "")
                 probe = probe.lstrip("0").lower()
                 how = (str(s.get("target")), str(s.get("frequency")))

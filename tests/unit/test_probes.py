@@ -8,12 +8,14 @@ import time
 import pytest
 
 from hillab.remote.agent import station_json
+from hillab.remote.protocol import consoles_apart, consoles_back
+from hillab.sched.leasing import _station_view
 from hillab.station import probes
 from hillab.station.drivers import rtt
 from hillab.station.drivers.base import ActionLog, DeviceGone, DriverError
 from hillab.station.drivers.rtt import RttConsole
 from hillab.station.handle import Node, open_station
-from hillab.station.inventory import Inventory
+from hillab.station.inventory import Inventory, Station
 from hillab.station.presence import _signals
 
 
@@ -178,3 +180,7 @@ stations:
     assert [node._shares_port(c) for c in cons.values()] == [True, True, False]
     assert _signals(st)[1] == ["77", "0010"]  # both must be on USB
     assert "probe" not in station_json(st)["devices"][0]  # an older coordinator refuses it
+    # a lease's holder gets the consoles without their settings, channels included
+    view = _station_view(st)
+    seen = Station.model_validate(consoles_back(view, consoles_apart(view)))
+    assert list(seen.device().named_consoles()) == ["log", "trace", "other"]
