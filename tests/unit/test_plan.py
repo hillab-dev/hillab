@@ -89,6 +89,18 @@ def test_filters(spec_example):
         compile_plan(lp.plan, "push", inv, Filters(tests=["ble-power"]))
 
 
+def test_the_job_filter_keeps_one_job_and_its_build(spec_example):
+    lp = load_plan(spec_example)
+    inv = Inventory.load(spec_example / "lab")
+    for job in compile_plan(lp.plan, "push", inv).jobs:
+        if job.needs:
+            continue
+        g = compile_plan(lp.plan, "push", inv, Filters(job=job.key))
+        assert {j.key for j in g.jobs} == {job.key, *job.depends_on}
+    with pytest.raises(CompileError, match="no job test:smoke:hw:gone"):
+        compile_plan(lp.plan, "push", inv, Filters(job="test:smoke:hw:gone"))
+
+
 def test_qemu_variant_picks_qemu_targets(tmp_path):
     lp = load_plan(write_plan(tmp_path, BASE))
     g = compile_plan(lp.plan, "manual")

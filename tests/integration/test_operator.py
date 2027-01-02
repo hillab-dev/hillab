@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ from hillab.sched.daemon import Daemon
 from hillab.sched.engine import Engine, RunRequest
 from hillab.sched.stations import StationBook
 from hillab.station.drivers.fake import FakeBoard
+from hillab.station.inventory import Inventory
 from tests.helpers.project import REPO
 
 LAB = REPO / "tests" / "fixtures" / "fake_lab"
@@ -242,6 +244,74 @@ def test_repro_through_the_daemon(project, home, fake_lab):
         assert '"reproduced": true' in r.output
     finally:
         d.stop()
+
+
+ESP = "esp32c6_devkitc/esp32c6/hpcore"
+
+
+@pytest.mark.parametrize("through", ["offline", "daemon"])
+def test_repro_reruns_only_the_jobs_own_target(project, home, tmp_path: Path, through):
+    """A test that runs on two boards: each job's repro is of that board alone (#278)."""
+    plan = project / "hillab.yaml"
+    plan.write_text(
+        plan.read_text()
+        .replace("targets: [nrf52840dk/nrf52840,", f"targets: [nrf52840dk/nrf52840, {ESP},")
+        .replace("requires: { board: nrf52840dk }", "requires: { bench: both }")
+    )
+    lab = tmp_path / "two-boards.yaml"
+    lab.write_text(
+        "lab: two\nstations:\n"
+        + "".join(
+            f"  - id: {name}\n    labels: {{ bench: both }}\n    devices:\n"
+            f"      - target: {target}\n"
+            + "".join(
+                f"        {slot}: {{ driver: fake, board: {name} }}\n"
+                for slot in ("flash", "console", "power")
+            )
+            for name, target in (("nrf-a", "nrf52840dk/nrf52840"), ("esp-a", ESP))
+        )
+    )
+    FakeBoard("esp-a").reset()
+    FakeBoard("esp-a").update(boot_lines=["app ready"], responses={"ping": "pong"})
+    inv = Inventory.load(lab)
+    git(project, "init", "-q", "-b", "main")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "one")
+    cfg = Config(health=HealthConfig(canary_idle=None))
+    engine = Engine(home, cfg, inventory=inv, index=Index(home.index_location))
+    original = engine.execute(
+        engine.prepare(
+            RunRequest(
+                plan_root=project,
+                filters=Filters(kinds=["hardware"]),
+                repo=str(project),
+                commit=git(project, "rev-parse", "HEAD"),
+            )
+        )
+    )
+    tests = {j.target: j for j in original.jobs if j.kind == "test"}
+    assert set(tests) == {"nrf52840dk/nrf52840", ESP}
+    builds = {j.target: j for j in original.jobs if j.kind == "build"}
+    d = Daemon(home, cfg, inv, poll=False) if through == "daemon" else None
+    if d is not None:
+        d.start()
+    try:
+        for job in (*tests.values(), builds[ESP]):
+            r = invoke(home, "repro", job.job_id, "--json", "--inventory", str(lab))
+            assert r.exit_code == 0, r.output
+            out = next(
+                json.loads(r.output[i:])
+                for i in range(len(r.output))
+                if r.output[i] == "{" and (i == 0 or r.output[i - 1] == "\n")
+            )
+            out = out.get("data", out)
+            assert out["rerun_job"]["key"] == job.key
+            rerun = ResultsTree(home.results).read_run(out["rerun"])
+            assert rerun.outcome == "passed" and {j.target for j in rerun.jobs} == {job.target}
+            assert len(rerun.jobs) == (1 if job.kind == "build" else 2)
+    finally:
+        if d is not None:
+            d.stop()
 
 
 # ------------------------------------------------------------------ the event stream (0023)
