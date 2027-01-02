@@ -2,7 +2,7 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.25.0 (several consoles per device, and help finding a board's console port)
 
 - The logo and the links to files in the README work on [PyPI](https://pypi.org/project/hillab/).
 - The example Ansible playbooks install your own packages next to HIL Lab (`hillab_packages`) and set

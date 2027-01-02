@@ -145,7 +145,7 @@ dependencies, declare them in the repo itself. With uv, a small `pyproject.toml`
 
     ```sh
     python3 -m venv .venv
-    echo 'hillab[hardware]==0.24.4' > requirements-hil.txt
+    echo 'hillab[hardware]==0.25.0' > requirements-hil.txt
     echo 'numpy' >> requirements-hil.txt
     .venv/bin/pip install -r requirements-hil.txt
     .venv/bin/hillab run
