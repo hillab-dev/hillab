@@ -4,8 +4,8 @@
 #
 #   ansible-playbook -i inventory.yml maintain.yml --ask-become-pass --ask-vault-pass
 #
-# Stations somebody else had already drained stay drained, and so do those they asked to drain that
-# are still busy. If a step fails, the play stops and this host's stations stay drained, except
+# A station somebody else drained, or asked to drain while it was busy, stays drained, even if they
+# did it while this ran. If a step fails, the play stops and this host's stations stay drained, except
 # those whose canary passed: fix the host, then run `hil lab requalify <station>` for each.
 - name: Update bench hosts
   hosts: bench
@@ -90,7 +90,7 @@
       retries: 24
 
     - name: Put each station back once its canary passes
-      ansible.builtin.command: "{{ hillab_cli }} lab requalify {{ item }}"
+      ansible.builtin.command: "{{ hillab_cli }} lab requalify {{ item }} --drained-for 'updating {{ inventory_hostname }}'"
       delegate_to: "{{ hillab_on }}"
       loop: "{{ hillab_drain }}"
       changed_when: true

@@ -499,6 +499,7 @@ Body: `RequalifyRequest` (optional)
 | --- | --- | --- | --- | --- |
 | `by` | string |  |  |  |
 | `cycles` | integer |  |  | Canary cycles; the config's default if unset |
+| `drained_for` | string |  |  | End only the drains asked for with this reason. If there are others, the station stays drained and no canary runs |
 
 Returns 200: object.
 

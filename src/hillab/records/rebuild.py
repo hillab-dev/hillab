@@ -39,6 +39,18 @@ KEPT_STATES = frozenset({"quarantined", "drained"})
 REBUILDING = "rebuilding"  # meta's row while a rebuild runs: an index with it is half built
 
 
+def _drains_after(drains: list[str], e: dict[str, Any]) -> list[str]:
+    """A station's drain requests in force after one more event of its history."""
+    kind, detail = e.get("kind"), e.get("detail") or ""
+    if kind in ("undrain", "requalify_pass"):
+        return []
+    if kind == "drain_withdrawn":
+        return [d for d in drains if d != detail]
+    if kind == "drain_requested" or (kind == "drain" and not drains):
+        return [*drains, *([detail] if detail and detail not in drains else [])]
+    return drains
+
+
 def drop(path: Path | str) -> str | None:
     """Start a rebuild: ``meta.rebuilding`` written first (committed), then the index's own
     tables gone but ``meta``, which keeps only that row (the audit log's and sessions' tables
@@ -140,6 +152,7 @@ def rebuild(
         sid = f.parent.name.replace("__", "/")
         events: list[dict[str, Any]] = []
         last: str | None = None
+        drains: list[str] = []  # the requests in force, as StationBook kept them
         for line in f.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
@@ -161,6 +174,7 @@ def rebuild(
                 }
             )
             last = e.get("to") or last
+            drains = _drains_after(drains, e)
         with idx._lock, idx.engine.begin() as c:
             if events:
                 c.execute(insert(station_event_t), events)
@@ -174,6 +188,7 @@ def rebuild(
                     last_canary=0.0,
                     canary_failures=0,
                     owner=None,
+                    drains=json.dumps(drains) if drains else None,
                     updated_at=iso(),
                 )
             )

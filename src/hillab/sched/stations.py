@@ -6,6 +6,7 @@ memory for the duration of a run.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections.abc import Callable
@@ -69,7 +70,13 @@ class StationInfo:
     lock: StationLock | None = None
     detail: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
-    drain_pending: str | None = None  # drain once the current job or lease ends
+    # the drain requests in force, as "drained by <who>: <why>": it stays out until all have ended
+    drains: list[str] = field(default_factory=list)
+
+    @property
+    def drain_pending(self) -> str | None:
+        """Who asked for a drain that waits for the current job or lease to end, and why."""
+        return "; ".join(self.drains) if self.drains and self.state != "drained" else None
 
 
 class StationBook:
@@ -124,6 +131,7 @@ class StationBook:
                 last_used=float(init.get("last_used", 0.0)),
                 last_canary=float(init.get("last_canary", 0.0)),
                 canary_failures=int(init.get("canary_failures", 0)),
+                drains=json.loads(init.get("drains") or "[]"),
             )
 
     def add(self, sid: str) -> None:
@@ -402,6 +410,11 @@ class StationBook:
             for sid in left:
                 self._set(sid, "reset_failed", None, "in use when the coordinator stopped")
                 self._save(sid)
+            for sid, i in self.info.items():
+                # the job or lease a drain waited for went with the last daemon
+                if i.drain_pending is not None:
+                    self._set(sid, "drain", None, i.drain_pending)
+                    self._save(sid)
         return left
 
     def hold(self, sid: str, owner: str) -> None:
@@ -451,8 +464,7 @@ class StationBook:
                 self.fair.stop(sid)
             self._uncharge(owner)
             if i.drain_pending is not None and i.state in ("ready", "suspect", "quarantined"):
-                pending, i.drain_pending = i.drain_pending, None
-                self._set(sid, "drain", None, pending)
+                self._set(sid, "drain", None, i.drain_pending)
             self._save(sid)
 
     def _uncharge(self, owner: str | None) -> None:
@@ -548,23 +560,41 @@ class StationBook:
             return i.state
 
     def drain(self, sid: str, detail: str) -> StationState:
-        """Take a station out of scheduling. A busy one finishes its job (or lease), then drains."""
+        """Take a station out of scheduling. A busy one finishes its job (or lease), then drains.
+        A request for one that's already drained is kept too, beside the first."""
+        detail = detail or "drain requested"
         with self._lock:
             i = self.info[sid]
-            if i.state in ("leased", "resetting") or i.owner is not None:
-                i.drain_pending = detail or "drain requested"
-            else:
+            new = detail not in i.drains
+            if new:
+                i.drains.append(detail)
+            if i.state not in ("leased", "resetting", "drained") and i.owner is None:
                 self._set(sid, "drain", None, detail)
+            elif new:
+                self.note(sid, "drain_requested", detail)
             self._save(sid)
             return i.state
 
     def undrain(self, sid: str, detail: str) -> StationState:
+        """Return a drained station, or one whose drain is pending, whoever asked for it."""
         with self._lock:
             i = self.info[sid]
-            i.drain_pending = None
-            self._set(sid, "undrain", None, detail)
+            i.drains = []
+            if i.state == "drained":
+                self._set(sid, "undrain", None, detail)
+            else:
+                self.note(sid, "undrain", detail)
             self._save(sid)
             return i.state
+
+    def end_drains(self, sid: str, ended: list[str]) -> None:
+        """End these drain requests. The caller returns the station, if none is left."""
+        with self._lock:
+            i = self.info[sid]
+            for d in [d for d in i.drains if d in ended]:
+                i.drains.remove(d)
+                self.note(sid, "drain_withdrawn", d)
+            self._save(sid)
 
     def set_state(
         self,
@@ -652,8 +682,7 @@ class StationBook:
                 )
         if i.state == "ready" and i.drain_pending is not None:
             # drained while busy: now that it's free, take it out
-            pending, i.drain_pending = i.drain_pending, None
-            self._set(sid, "drain", job_id, pending)
+            self._set(sid, "drain", job_id, i.drain_pending)
 
     def _save(self, sid: str) -> None:
         if self._persist is not None:

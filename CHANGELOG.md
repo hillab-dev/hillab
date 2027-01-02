@@ -2,6 +2,15 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+- A drain that waits for a busy station is kept when the coordinator restarts. It used to be
+  forgotten, and the station went on taking jobs.
+- Several people can drain the same station, and `hil status` shows who asked and why.
+  `hil lab requalify --drained-for "<reason>"` ends only the drain with that reason. The example
+  `maintain.yml` uses it, so a station that somebody drains while the playbook runs stays drained. It
+  needs a coordinator of this release.
+
 ## 0.25.0 (several consoles per device, and help finding a board's console port)
 
 - The logo and the links to files in the README work on [PyPI](https://pypi.org/project/hillab/).

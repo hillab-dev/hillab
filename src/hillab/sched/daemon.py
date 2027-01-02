@@ -385,6 +385,7 @@ class Daemon:
                     "owner": i.owner,
                     # asked to drain, and waiting for its job or lease to end: by whom, and why
                     **({"drain_pending": i.drain_pending} if i.drain_pending is not None else {}),
+                    **({"drains": list(i.drains)} if i.drains else {}),  # every request in force
                     # behind quarantined or drained equipment: no jobs, whatever its state
                     **({"held": why} if (why := self.stations.held(sid)) is not None else {}),
                 }
@@ -433,8 +434,14 @@ class Daemon:
         return sum(1 for t in self.link_faults.get(agent, []) if t > cut)
 
     def requalify(
-        self, station: str, *, cycles: int | None = None, principal: Any = None
+        self,
+        station: str,
+        *,
+        cycles: int | None = None,
+        drained_for: str | None = None,
+        principal: Any = None,
     ) -> dict[str, Any]:
+        """``drained_for``: end only the drains asked for with this reason."""
         assert self.stations is not None and self.health is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
         held = self.stations.held(sid)
@@ -453,7 +460,7 @@ class Daemon:
         ):
             return {"ok": False, "message": f"{sid} is busy"}
         try:
-            res = self.health.requalify(sid, cycles)
+            res = self.health.requalify(sid, cycles, drained_for)
         finally:
             self.stations.release(sid)
         from hillab import audit
@@ -472,6 +479,7 @@ class Daemon:
             "ok": res.ok,
             "state": self.stations.state(sid),
             "cycles": [{"ok": c.ok, "message": c.message} for c in res.cycles],
+            **({"kept": res.kept} if res.kept else {}),  # others' drains: why it stays drained
         }
 
     # ------------------------------------------------------------------ operator commands

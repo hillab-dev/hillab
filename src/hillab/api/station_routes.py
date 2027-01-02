@@ -95,7 +95,12 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         """Return a quarantined or suspect station to ready after repeated canary cycles pass."""
         sid = station_lab(token, station_id, "station.operate", "station.requalified")
         try:
-            return daemon.requalify(sid, cycles=body.cycles if body else None, principal=token)
+            return daemon.requalify(
+                sid,
+                cycles=body.cycles if body else None,
+                drained_for=body.drained_for if body else None,
+                principal=token,
+            )
         except KeyError as e:
             raise HTTPException(404, f"no station {station_id}") from e
 
