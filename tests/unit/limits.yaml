@@ -295,6 +295,7 @@ fixed:
       - station/drivers/rtt.py:NO_BLOCK_NOTE_S
       - remote/client.py:ABOUT_S
       - station/drivers/rtt.py:SEND_TIMEOUT_S
+      - station/drivers/rtt.py:TURN_S
       - station/drivers/serial.py:STALE_OPEN_S
       - station/identify.py:SETTLE_S
       - station/identify.py:LISTEN_MAX_S

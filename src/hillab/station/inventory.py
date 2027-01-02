@@ -151,6 +151,9 @@ class Device(_Model):
     role: str = "dut"
     target: str
     serial: str | None = None
+    # the debug probe's serial number, where it isn't the board's own (`serial`): what the flash
+    # driver and an RTT console use unless their own settings name another
+    probe: str | None = None
     labels: dict[str, str] = Field(default_factory=dict)
     flash: DriverConfig | None = None
     console: DriverConfig | None = None
@@ -199,10 +202,20 @@ class Device(_Model):
     def _clash(self, named: dict[str, ConsoleConfig]) -> str | None:
         """Two consoles that can't be open at once, or None."""
         seen: dict[tuple[str, str], str] = {}
+        sessions: dict[str, tuple[str, tuple[str, str]]] = {}
         for name, cfg in named.items():
             if cfg.driver == "rtt":
-                probe = str(cfg.settings.get("probe") or self.serial or "")
-                key = ("debug probe", probe.lstrip("0").lower())
+                s = cfg.settings
+                probe = str(s.get("probe") or s.get("serial") or self.probe or self.serial or "")
+                probe = probe.lstrip("0").lower()
+                how = (str(s.get("target")), str(s.get("frequency")))
+                first, other = sessions.setdefault(probe, (name, how))
+                if other != how:  # they share the probe's one session
+                    return (
+                        f"consoles {first!r} and {name!r} use the same debug probe, so they need "
+                        "the same `target` and `frequency`"
+                    )
+                key = ("debug probe and channel", f"{probe}/{s.get('channel', 0)}")
             elif isinstance(port := cfg.settings.get("port"), str):
                 key = ("port", port)
             else:

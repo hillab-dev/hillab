@@ -69,6 +69,7 @@ A station's id is qualified by its lab, so `nrf52-a` above is `oakland-bench/nrf
 | `role` | The device's role on the station, default `dut`. Roles must be unique within a station |
 | `target` | The build target it runs, such as `nrf52840dk/nrf52840` (required) |
 | `serial` | The probe's serial number, passed to flash drivers |
+| `probe` | The serial number of a separate debug probe, such as a J-Link on the board's debug connector. The flash driver and `rtt` consoles use it instead of `serial`, unless their own settings name a probe |
 | `labels` | Labels of its own, merged over the station's |
 | `power`, `flash`, `console`, `gpio` | Each names a driver and its settings (see [Drivers](#drivers)). A device without `power` or `flash` gets the `none` driver for it |
 | `consoles` | Several consoles by name, instead of `console` (see [Several consoles](#several-consoles)) |
@@ -141,8 +142,9 @@ console takes:
 | `default` | `true` on exactly one |
 | `board_powered` | Default true. Set it to false for a console on an adapter that keeps its power while the board is off. HIL Lab then reads it through a power cycle |
 
-Two consoles can't share a serial port, and two `rtt` consoles can't share a debug probe. An `rtt`
-console and the same probe's serial ports work together.
+Two consoles can't share a serial port. `rtt` consoles can share a debug probe if each has its own
+`channel` and they have the same `target` and `frequency`. An `rtt` console and the same probe's serial
+ports work together.
 
 A coordinator or a client of a release without `consoles` still uses the station, with its default
 console only.
@@ -387,7 +389,7 @@ for a shell. The `rtt-console` snippet sets only the first two, so the shell sta
 | Setting | Meaning |
 | --- | --- |
 | `target` | pyOCD's name for the chip, such as `nrf52840`, `mcxa153` or `nrf5340_xxaa`. Required. A chip pyOCD doesn't build in comes from its vendor's pack: `pyocd pack install nrf5340_xxaa` on the bench host |
-| `probe` | pyOCD's unique id for the probe. Default: the device's `serial`, without leading zeros for a J-Link |
+| `probe` | pyOCD's unique id for the probe. Default: the device's `probe`, else its `serial`, without leading zeros for a J-Link |
 | `channel` | The RTT channel, default 0 |
 | `frequency` | The SWD clock in Hz |
 

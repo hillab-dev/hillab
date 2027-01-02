@@ -40,7 +40,9 @@ def _plain(serial: Any) -> str:
 
 def _serials(device: Device) -> set[str]:
     flash = device.flash.settings if device.flash else {}
-    found = {_plain(s) for s in (device.serial, flash.get("serial"), flash.get("probe"))}
+    found = {
+        _plain(s) for s in (device.serial, device.probe, flash.get("serial"), flash.get("probe"))
+    }
     return found - {""}
 
 

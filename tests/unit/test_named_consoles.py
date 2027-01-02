@@ -67,8 +67,13 @@ def test_the_default_one_is_the_devices_console(tmp_path):
         ("        consoles: { a: { driver: none, default: true } }\n", "driver `none`"),
         (
             "        consoles: { a: { driver: rtt, target: t, default: true }, "
-            'b: { driver: rtt, target: t, probe: "10", channel: 1 } }\n',
-            "'a' and 'b' use the same debug probe",
+            'b: { driver: rtt, target: t, probe: "10" } }\n',
+            "'a' and 'b' use the same debug probe and channel",
+        ),
+        (
+            "        consoles: { a: { driver: rtt, target: t, default: true }, "
+            "b: { driver: rtt, target: u, channel: 1 } }\n",
+            "need the same `target` and `frequency`",
         ),
         (
             "        consoles: { a: { driver: serial, port: /dev/x, default: true }, "

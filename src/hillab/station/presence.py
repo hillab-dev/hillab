@@ -55,8 +55,7 @@ def _signals(station: Any) -> tuple[list[str], list[str]]:
     specs: list[str] = []
     serials: list[str] = []
     for d in station.devices:
-        if d.serial:
-            serials.append(str(d.serial))
+        serials += [str(s) for s in (d.serial, d.probe) if s]
         for cfg in (d.flash, *d.named_consoles().values()):
             if cfg is None:
                 continue
