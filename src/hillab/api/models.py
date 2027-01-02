@@ -44,6 +44,8 @@ class AgentRegistration(BaseModel):
     protocol: int = 1
     version: str = ""
     stations: list[dict[str, Any]] = []
+    # its stations' named consoles, by station and role (decision 0045); older agents send none
+    consoles: dict[str, dict[str, Any]] = {}
     leases: dict[str, str] = {}
     busy: list[str] = []
     profile: dict[str, Any] = {}  # its host (decision 0009); older agents send none

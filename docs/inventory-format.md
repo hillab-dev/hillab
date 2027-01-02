@@ -71,6 +71,7 @@ A station's id is qualified by its lab, so `nrf52-a` above is `oakland-bench/nrf
 | `serial` | The probe's serial number, passed to flash drivers |
 | `labels` | Labels of its own, merged over the station's |
 | `power`, `flash`, `console`, `gpio` | Each names a driver and its settings (see [Drivers](#drivers)). A device without `power` or `flash` gets the `none` driver for it |
+| `consoles` | Several consoles by name, instead of `console` (see [Several consoles](#several-consoles)) |
 | `boot` | How a Linux board boots, if it isn't the usual U-Boot way (see [Boot settings](#boot-settings)) |
 | `port_timeout` | How long the console's USB port may take to come back after the board's power is switched on, such as `45s`. Default 15 s, and 30 s in the wiring check of `hil lab check` (`hil` is an alias for `hillab`) |
 | `allow_protection_writes` | Let images write debug-lock, option-byte or eFuse settings |
@@ -88,9 +89,41 @@ labels you write, every device also has:
   it is `auto`. ESP-IDF builds find their boards by this label;
 - `console`, its console driver's name (`serial`, `rtt`), so a test of firmware whose console
   is RTT can ask for `console: rtt`, and tests of firmware on a UART for `console: serial`;
+- `console.<name>`, the driver of each of its [named consoles](#several-consoles), so a test that
+  reads the `m7` console can ask for `console.m7: serial`. `console` is then the default one's;
 - `gpio: "true"` if it has `gpio` lines;
 - one label per instrument wired to it, named for the instrument's kind, with the instrument's id
   as its value (`meter: ppk2-a`).
+
+### Several consoles
+
+Some boards have a console per core, or one on RTT beside the UART. Name them in `consoles`, and mark
+one as the default:
+
+```yaml
+        consoles:
+          linux: { driver: serial, port: "usb:5B6D004166#0", default: true }
+          m7:    { driver: serial, port: "usb:5B6D004166#1" }
+```
+
+The canary, the bootloader and the Linux shell use the default one, and a test reaches it as
+`dut.console`. The others are `dut.consoles["m7"]` in a test and `hil lab console <station> --name m7`
+on the command line. All of them open with the station, and each has its own log: the default's is
+`console-dut.log`, and the others' are like `console-dut.m7.log`.
+
+A name has up to 32 lower-case letters, digits, `-` and `_`. Besides its driver's settings, each
+console takes:
+
+| Setting | Meaning |
+| --- | --- |
+| `default` | `true` on exactly one |
+| `board_powered` | Default true. Set it to false for a console on an adapter that keeps its power while the board is off. HIL Lab then reads it through a power cycle |
+
+Two consoles can't share a serial port, and two `rtt` consoles can't share a debug probe. An `rtt`
+console and the same probe's serial ports work together.
+
+A coordinator or a client of a release without `consoles` still uses the station, with its default
+console only.
 
 ### Identifying the board
 

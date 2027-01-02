@@ -57,7 +57,7 @@ def _signals(station: Any) -> tuple[list[str], list[str]]:
     for d in station.devices:
         if d.serial:
             serials.append(str(d.serial))
-        for cfg in (d.flash, d.console):
+        for cfg in (d.flash, *d.named_consoles().values()):
             if cfg is None:
                 continue
             port = cfg.settings.get("port")

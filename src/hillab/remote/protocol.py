@@ -9,7 +9,8 @@ coordinator.
   same for an instrument. Results are JSON; meter samples cross as float32.
   The node's own operations keep their routes: ``.../nodes/{role}/oeqa``, ``.../self_check``.
 * **Streams** (``/leases/{lease}/streams/{kind}/{name}``), a WebSocket each; ``console`` is the
-  first kind: console text from the agent (everything since the lease began, then live), bytes
+  first kind (``.../console/{role}`` is a device's default console, ``.../console/{role}/{name}``
+  a named one, decision 0045): console text from the agent (everything since the lease began, then live), bytes
   to send from the coordinator. The coordinator's console keeps the buffer, so ``expect`` and
   the console log work as locally.
 * **Artifacts by hash**: ``HEAD``/``PUT /artifacts/{sha256}``; a flash names files by hash, and the
@@ -48,6 +49,33 @@ HEARTBEAT_S = min(5.0, LOST_S / 3)
 # (15 s), so agents are back after 21 to 24 s (bench, Dec 2026): with LOST_S alone every restart
 # made healthy stations suspect.
 RECONNECT_FACTOR = 4
+
+
+def consoles_apart(station: dict[str, Any]) -> dict[str, Any]:
+    """Take a station's named consoles (decision 0045) out of its JSON, leaving each device its
+    default one as ``console``. Returns them by role. They cross in a field of their own, which an
+    earlier release passes over: it would refuse a key it doesn't know in a device, and with it
+    every station of that agent."""
+    apart = {}
+    for device in station.get("devices") or []:
+        named = device.pop("consoles", None)
+        if named:
+            apart[device["role"]] = named
+            default = next(c for c in named.values() if c.get("default"))
+            own = ("default", "board_powered")
+            device["console"] = {k: v for k, v in default.items() if k not in own}
+    return apart
+
+
+def consoles_back(station: dict[str, Any], apart: dict[str, Any] | None) -> dict[str, Any]:
+    """The station with the named consoles ``consoles_apart`` took out of it."""
+    if not apart:
+        return station
+    devices = [
+        {**d, "console": None, "consoles": apart[d["role"]]} if d.get("role") in apart else d
+        for d in station.get("devices") or []
+    ]
+    return {**station, "devices": devices}
 
 
 def error_json(err: BaseException) -> dict[str, Any]:

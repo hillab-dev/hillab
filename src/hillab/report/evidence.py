@@ -123,6 +123,8 @@ def logs_of(rec: TestRecord) -> list[str]:
     names = [a for a in rec.attachments if a.endswith(".log")]
     console = [a for a in names if a.split("/")[-1].startswith("console-")]
     if console:
+        # a device's default console before its named ones (console-dut.m7.log)
+        console.sort(key=lambda a: a.split("/")[-1].count(".") > 1)
         return console[:LOGS_SHOWN]
     runner = [a for a in names if a.split("/")[-1] != "driver-actions.log" and a.count("/") <= 1]
     return runner[:1]

@@ -960,6 +960,7 @@ Body: `AgentRegistration`
 | --- | --- | --- | --- | --- |
 | `builds` | list of string |  | `[]` |  |
 | `busy` | list of string |  | `[]` |  |
+| `consoles` | object |  | `{}` |  |
 | `equipment` | list of object |  |  |  |
 | `holds` | list of string |  | `[]` |  |
 | `key` | string | yes |  |  |

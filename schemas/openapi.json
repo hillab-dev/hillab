@@ -35,6 +35,15 @@
             "title": "Busy",
             "type": "array"
           },
+          "consoles": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "default": {},
+            "title": "Consoles",
+            "type": "object"
+          },
           "equipment": {
             "items": {
               "additionalProperties": true,

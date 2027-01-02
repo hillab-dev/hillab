@@ -27,7 +27,13 @@ from typing import Any
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from hillab.remote.protocol import HEARTBEAT_S, LOST_S, PROTOCOL_VERSION, error_json
+from hillab.remote.protocol import (
+    HEARTBEAT_S,
+    LOST_S,
+    PROTOCOL_VERSION,
+    consoles_apart,
+    error_json,
+)
 from hillab.station.drivers.base import (
     ActionLog,
     DriverError,
@@ -163,7 +169,7 @@ class Agent:
             "name": self.name,
             "protocol": PROTOCOL_VERSION,
             "version": _version(),
-            "stations": [station_json(s) for s in self.inventory.stations],
+            **stations_json(self.inventory.stations),
             "leases": {lid: lz.station.qualified_id for lid, lz in self.leases.items()},
             "busy": self.busy(),
             "profile": self.profile(),
@@ -688,7 +694,21 @@ def station_json(st: Station) -> dict[str, Any]:
         # first would be turned away for a setting no board of its uses
         if device.get("boot") is None:
             device.pop("boot", None)
+        if device.get("consoles") is None:
+            device.pop("consoles", None)
     return d
+
+
+def stations_json(stations: list[Station]) -> dict[str, Any]:
+    """What an agent registers about its stations: ``stations``, and ``consoles``, their named
+    ones, for a coordinator that knows them (``protocol.consoles_apart``)."""
+    sent = [station_json(s) for s in stations]
+    apart = {
+        s.qualified_id: named
+        for s, d in zip(stations, sent, strict=True)
+        if (named := consoles_apart(d))
+    }
+    return {"stations": sent, **({"consoles": apart} if apart else {})}
 
 
 def _version() -> str:
@@ -864,11 +884,12 @@ def create_agent_app(agent: Agent) -> Any:
         return await asyncio.to_thread(agent.teardown_station, station_id.replace("~", "/"))
 
     @app.websocket("/leases/{lease_id}/streams/console/{role}")
-    async def console(ws: WebSocket, lease_id: str, role: str) -> None:
+    @app.websocket("/leases/{lease_id}/streams/console/{role}/{name}")
+    async def console(ws: WebSocket, lease_id: str, role: str, name: str | None = None) -> None:
         try:
             lease = agent.lease_for(lease_id, bearer(ws))
             node = lease.handle.node(role)
-            con = node.console  # opens it if needed
+            con = node.console if name is None else node.consoles[name]  # opens it if needed
         except (AgentError, KeyError, DriverError) as e:
             await ws.close(code=4404, reason=str(e)[:120])
             return

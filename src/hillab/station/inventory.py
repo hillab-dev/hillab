@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -44,6 +45,21 @@ class DriverConfig(_Model):
     @property
     def settings(self) -> dict[str, Any]:
         return dict(self.model_extra or {})
+
+
+class ConsoleConfig(DriverConfig):
+    """One of a device's named consoles (decision 0045): a driver, its settings, and two of
+    HIL Lab's own."""
+
+    # the one that `dut.console`, the canary, the bootloader and the Linux shell use
+    default: bool = False
+    # false: its port stays while the board's power is off (an adapter with its own supply), so
+    # it's read throughout
+    board_powered: bool = True
+
+
+# a console's name is part of a log's file name, a label and a stream's address
+CONSOLE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 
 
 class Canary(_Model):
@@ -138,6 +154,7 @@ class Device(_Model):
     labels: dict[str, str] = Field(default_factory=dict)
     flash: DriverConfig | None = None
     console: DriverConfig | None = None
+    consoles: dict[str, ConsoleConfig] | None = None  # several, by name, instead of `console`
     power: DriverConfig | None = None
     gpio: DriverConfig | None = None
     boot: Boot | None = None  # a Linux board's boot, where it isn't the usual U-Boot one
@@ -152,6 +169,74 @@ class Device(_Model):
     @classmethod
     def _port_timeout(cls, v: str | int | None) -> str | int | None:
         return _positive(v)
+
+    @model_validator(mode="after")
+    def _named_consoles(self) -> Device:
+        named = self.consoles
+        if named is None:
+            return self
+        if self.console is not None:
+            raise ValueError("has both `console` and `consoles`: name them all in `consoles`")
+        if not named:
+            raise ValueError("`consoles` is empty")
+        for name, cfg in named.items():
+            if not CONSOLE_NAME.fullmatch(name):
+                raise ValueError(
+                    f"console name {name!r}: use up to 32 lower-case letters, digits, - and _"
+                )
+            if cfg.driver == "none":
+                raise ValueError(f"console {name!r} has the driver `none`: leave it out")
+        defaults = [name for name, cfg in named.items() if cfg.default]
+        if len(defaults) != 1:
+            raise ValueError(
+                f"`consoles` needs `default: true` on exactly one (it's on "
+                f"{' and '.join(defaults) or 'none'} of {', '.join(named)})"
+            )
+        if why := self._clash(named):
+            raise ValueError(why)
+        return self
+
+    def _clash(self, named: dict[str, ConsoleConfig]) -> str | None:
+        """Two consoles that can't be open at once, or None."""
+        seen: dict[tuple[str, str], str] = {}
+        for name, cfg in named.items():
+            if cfg.driver == "rtt":
+                probe = str(cfg.settings.get("probe") or self.serial or "")
+                key = ("debug probe", probe.lstrip("0").lower())
+            elif isinstance(port := cfg.settings.get("port"), str):
+                key = ("port", port)
+            else:
+                continue
+            if key in seen:
+                return f"consoles {seen[key]!r} and {name!r} use the same {key[0]}"
+            seen[key] = name
+        return None
+
+    @property
+    def default_console(self) -> DriverConfig | None:
+        """The console that `dut.console` is: `console`, or the default of `consoles`."""
+        if self.consoles is None:
+            return self.console
+        return next(c for c in self.consoles.values() if c.default)
+
+    def named_consoles(self) -> dict[str, DriverConfig]:
+        """Every console by name, the default first. A lone `console` is called ``console``."""
+        if self.consoles is None:
+            return {} if self.console is None else {"console": self.console}
+        named = self.consoles
+        return {n: named[n] for n in sorted(named, key=lambda n: not named[n].default)}
+
+    def drivers(self) -> list[tuple[str, str, DriverConfig]]:
+        """(where in the device, slot, driver and settings) of every driver it names."""
+        from hillab.station.drivers.slots import DEVICE_SLOTS
+
+        out: list[tuple[str, str, DriverConfig]] = []
+        for slot in DEVICE_SLOTS:
+            if slot == "console" and self.consoles is not None:
+                out += [(f"consoles.{n}", slot, c) for n, c in self.consoles.items()]
+            elif (cfg := getattr(self, slot)) is not None:
+                out.append((slot, slot, cfg))
+        return out
 
     @field_validator("labels", mode="before")
     @classmethod
@@ -326,10 +411,12 @@ class Station(_Model):
         chip = device_chip(device)
         if chip:
             labels.setdefault("chip", chip)  # ESP-IDF builds target a chip (Phase 2b D25)
-        if device.console is not None:
+        if (default := device.default_console) is not None:
             # `requires: { console: rtt }`: firmware whose console is RTT runs only where the
             # console reads RTT, and firmware on a UART only where it reads a serial port
-            labels.setdefault("console", device.console.driver)
+            labels.setdefault("console", default.driver)
+        for name, cfg in (device.consoles or {}).items():
+            labels.setdefault(f"console.{name}", cfg.driver)  # `requires: { console.m7: serial }`
         if device.gpio is not None:
             labels.setdefault("gpio", "true")  # `requires: { gpio: true }`
         for inst in self.instruments:
@@ -453,7 +540,6 @@ def check_driver_settings(stations: list[Station]) -> tuple[list[str], list[str]
     """Drivers' settings checked against their drivers, for drivers installed here (decision
     0021): errors (a bad value, a missing setting) and warnings (settings a driver ignores)."""
     from hillab.station.drivers.registry import check_settings
-    from hillab.station.drivers.slots import DEVICE_SLOTS
 
     errors: list[str] = []
     warnings: list[str] = []
@@ -469,10 +555,9 @@ def check_driver_settings(stations: list[Station]) -> tuple[list[str], list[str]
     for st in stations:
         at = f"{st._source or 'inventory'}: station {st.id}"
         for d in st.devices:
-            for slot in DEVICE_SLOTS:
-                cfg = getattr(d, slot)
-                if cfg is not None and cfg.driver != "none":
-                    one(f"{at}: {d.role}.{slot}", slot, cfg.driver, cfg.settings)
+            for where, slot, cfg in d.drivers():
+                if cfg.driver != "none":
+                    one(f"{at}: {d.role}.{where}", slot, cfg.driver, cfg.settings)
             if d.boot is not None:
                 bad, unused = check_boot(d)
                 errors.extend(f"{at}: {d.role}.boot: {msg}" for msg in bad)

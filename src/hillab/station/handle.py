@@ -7,7 +7,7 @@ interface over HTTP.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,6 +21,22 @@ from hillab.util.timefmt import parse_duration
 # a board's console port, back after its power: `port_timeout` in the inventory sets both
 PORT_TIMEOUT_S = 15.0
 WIRING_PORT_TIMEOUT_S = 30.0  # `lab check`'s wiring check: a slow board isn't a swapped cable
+
+
+def _is_rtt(console: Any) -> bool:
+    """Whether it reads through the board's debug probe."""
+    return getattr(console, "probe_serial", None) is not None or hasattr(console, "attached")
+
+
+def _powered_ports(node: Node) -> list[str]:
+    """The local serial ports that come and go with the board's power, the default console's
+    first. (A power driver's ``powers_console: false`` is for its caller to look at.)"""
+    found = [
+        getattr(c, "port", None)
+        for name, c in node.consoles.drivers().items()
+        if name not in node._own_supply
+    ]
+    return [p for p in found if p and ports.is_local(p)]
 
 
 class _ConsoleAwarePower:
@@ -40,54 +56,63 @@ class _ConsoleAwarePower:
         self._power = power
         self._node = node
         self.name = getattr(power, "name", "power")
-        self._before: str | None = None  # the console's USB device before power went off (macOS)
+        # the consoles let go of since power went off, each with its USB device then (macOS)
+        self._before: dict[int, str | None] = {}
 
     def __getattr__(self, item: str) -> Any:
         return getattr(self._power, item)
 
-    def _console(self) -> Any:
-        c = self._node._console
-        if c is None or not hasattr(c, "pause"):
-            return None
-        if getattr(c, "probe_serial", None) is not None or hasattr(c, "attached"):
-            return c  # an RTT console: its probe goes when the board's power does
-        if not ports.is_local(getattr(c, "port", "")):
-            return None
-        if not getattr(self._power, "powers_console", True):
-            return None  # the console's port stays while the board is off: keep reading it
-        return c
+    def _affected(self) -> list[Any]:
+        """The consoles whose port or probe goes away with the board's power."""
+        out = []
+        for name, c in self._node.consoles.drivers().items():
+            if name in self._node._own_supply or not hasattr(c, "pause"):
+                continue
+            if _is_rtt(c):
+                out.append(c)  # its probe goes when the board's power does
+            elif ports.is_local(getattr(c, "port", "")) and getattr(
+                self._power, "powers_console", True
+            ):
+                out.append(c)  # else its port stays while the board is off: keep reading it
+        return out
 
-    def _release(self) -> Any:
-        c = self._console()
-        if c is not None and hasattr(c, "attached"):  # RTT: let go of the probe
-            if c.is_open and not getattr(c, "paused", False):
+    def _release(self) -> None:
+        self._before = {}
+        for c in self._affected():
+            if _is_rtt(c):  # let go of the probe
+                if c.is_open and not getattr(c, "paused", False):
+                    c.pause()
+                    c.paused = True
+                continue
+            self._before[id(c)] = ports.usb_identity(c.port)
+            if c.is_open and c._serial is not None:
                 c.pause()
-                c.paused = True
-                return c
-            return None
-        self._before = ports.usb_identity(c.port) if c is not None else None
-        if c is not None and c.is_open and c._serial is not None:
-            c.pause()
-            return c
-        return None
 
     def _reattach(self) -> None:
         import time
 
-        c = self._console()
-        if c is not None and hasattr(c, "attached"):  # RTT: the probe is enumerating again
-            if c.is_open and getattr(c, "paused", False):
-                time.sleep(self.PROBE_SETTLE_S)
-                c.paused = False
-                c.resume()
-            return
-        if c is None or not c.is_open or c._serial is not None:
-            return
+        rtt = []
         deadline = time.monotonic() + (self._node.port_timeout_s or PORT_TIMEOUT_S)
-        while time.monotonic() < deadline:
+        for c in self._affected():
+            if _is_rtt(c):
+                if c.is_open and getattr(c, "paused", False):
+                    rtt.append(c)
+            elif c.is_open and c._serial is None:
+                self._reattach_port(c, deadline)
+        if rtt:  # the probe is enumerating again
+            time.sleep(self.PROBE_SETTLE_S)
+        for c in rtt:
+            c.paused = False
+            c.resume()
+
+    def _reattach_port(self, c: Any, deadline: float) -> None:
+        import time
+
+        before = self._before.get(id(c))
+        while True:
             # on macOS the old device stays listed until the new one replaces it: wait for that
             if ports.present(c.port) and (
-                self._before is None or ports.usb_identity(c.port) not in (self._before, None)
+                before is None or ports.usb_identity(c.port) not in (before, None)
             ):
                 try:
                     time.sleep(0.3)  # let udev finish with the new port
@@ -95,6 +120,8 @@ class _ConsoleAwarePower:
                     return
                 except DriverError:
                     pass
+            if time.monotonic() >= deadline:
+                break
             time.sleep(0.2)
         err = _port_not_enumerating(self._power, c.port, "did not come back after power on")
         c._set_gone(err)
@@ -112,6 +139,51 @@ class _ConsoleAwarePower:
         self._release()
         self._power.cycle()
         self._reattach()
+
+
+class Consoles(Mapping[str, Console]):
+    """A node's consoles by name (decision 0045), the default first: ``dut.consoles["m7"]``,
+    opened on first use. A device whose inventory has one ``console:`` has it as ``console``."""
+
+    def __init__(self, node: Any):
+        self._node = node
+
+    def drivers(self) -> dict[str, Any]:
+        """Every console by name, opened or not."""
+        n = self._node
+        first = {} if n._console is None else {n._console_name: n._console}
+        return {**first, **n._others}
+
+    def opened(self) -> list[Any]:
+        return [c for c in self.drivers().values() if c.is_open]
+
+    def __getitem__(self, name: str) -> Console:
+        drivers = self.drivers()
+        if name not in drivers:
+            raise DriverError(
+                f"node {self._node.role!r} has no console {name!r} "
+                f"(it has: {', '.join(drivers) or 'none'})",
+                code="no_console",
+            )
+        if not drivers[name].is_open:
+            drivers[name].open()
+        return drivers[name]
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.drivers()
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.drivers())
+
+    def __len__(self) -> int:
+        return len(self.drivers())
+
+
+def console_log(default: Path | None, name: str | None) -> Path | None:
+    """A named console's log beside the default's: ``console-dut.m7.log``."""
+    if default is None or name is None:
+        return default
+    return default.with_name(f"{default.stem}.{name}{default.suffix}")
 
 
 class Node:
@@ -135,7 +207,15 @@ class Node:
         instruments: dict[str, Any] | None = None,
         boot: Boot | None = None,
         port_timeout_s: float | None = None,
+        consoles: dict[str, Console] | None = None,
+        console_name: str = "console",
+        own_supply: Collection[str] = (),
     ):
+        # ``console`` is the default one, called ``console_name``; ``consoles`` are the others.
+        # ``own_supply``: those whose port stays while the board's power is off
+        self._console_name = console_name
+        self._others: dict[str, Console] = dict(consoles or {})
+        self._own_supply = frozenset(own_supply)
         self.role = role
         self.port_timeout_s = port_timeout_s  # None: the usual ones
         self._gpio = gpio
@@ -173,6 +253,11 @@ class Node:
         return self._console is not None
 
     @property
+    def consoles(self) -> Consoles:
+        """Every console by name, ``console`` included (decision 0045)."""
+        return Consoles(self)
+
+    @property
     def meter(self) -> Any:
         """The meter instrument wired to this device (``station/drivers/meter.py``)."""
         if self._meter is None:
@@ -186,55 +271,63 @@ class Node:
             raise DriverError(f"node {self.role!r} has no gpio", code="no_gpio")
         return self._gpio
 
-    def _shares_port(self) -> bool:
-        """True when the flash tool and the console use the same serial port (e.g. ESP32 +
-        esptool), or the same debug probe (an RTT console: one program opens a probe at a time)."""
+    def _shares_port(self, console: Any = None) -> bool:
+        """True when the flash tool and the console (the default one, if none is given) use the
+        same serial port (e.g. ESP32 + esptool), or the same debug probe (an RTT console: one
+        program opens a probe at a time)."""
 
-        probe = getattr(self._console, "probe_serial", None)
+        console = self._console if console is None else console
+        probe = getattr(console, "probe_serial", None)
         if probe is not None:
             fs = getattr(self._flash, "serial", None) or getattr(self._flash, "probe", None)
             # probe-rs's `probe` is VID:PID:serial; J-Link serials may be zero-padded
             fs = str(fs).rsplit(":", 1)[-1] if fs else None
             return fs is not None and fs.lstrip("0").lower() == str(probe).lstrip("0").lower()
         fp = getattr(self._flash, "port", None)
-        cp = getattr(self._console, "port", None)
+        cp = getattr(console, "port", None)
         if not fp or not cp:
             return False
         return ports.same(fp, cp)
 
+    def _sharing(self) -> list[Any]:
+        """The open consoles that use the flash tool's port or probe."""
+        return [c for c in self.consoles.opened() if self._shares_port(c)]
+
     @contextlib.contextmanager
-    def _port_handover(self) -> Iterator[bool]:
-        """Lend a shared port to the flash tool, then take it back. Yields whether it was shared."""
-        console = self._console
-        shared = (
-            console is not None
-            and console.is_open
-            and self._shares_port()
-            and hasattr(console, "pause")
-        )
-        if shared:
-            assert console is not None
-            console.pause()  # type: ignore[attr-defined]
+    def _port_handover(self) -> Iterator[None]:
+        """Lend a shared port or probe to the flash tool, then take it back."""
+        lent: list[Any] = []
         try:
-            yield shared
+            for con in self._sharing():
+                if hasattr(con, "pause"):
+                    lent.append(con)
+                    con.pause()
+            yield
         finally:
-            if shared:
-                assert console is not None
-                console.resume()  # type: ignore[attr-defined]
+            failed: BaseException | None = None
+            for con in lent:  # every one, whatever happened to the one before
+                try:
+                    con.resume()
+                except DriverError as e:
+                    failed = failed or e
+            if failed is not None:
+                raise failed
 
     def flash(self, image: FlashImage) -> None:
         from hillab.station.guard import guard
 
         guard(image, allow=self.allow_protection_writes, where=f"node {self.role!r}")
-        if self._console is not None and self._console.is_open:
-            self._console.mark()  # expect() after flashing only sees new output
-        shared = self._console is not None and self._console.is_open and self._shares_port()
-        if shared and hasattr(self._flash, "after"):
+        for con in self.consoles.opened():
+            con.mark()  # expect() after flashing only sees new output
+        sharing = self._sharing()
+        if sharing and hasattr(self._flash, "after"):
             self._flash.after = "no_reset"
-        with self._port_handover() as handed_over:
+        with self._port_handover():
             self._flash.flash(image)
-        if handed_over and hasattr(self._console, "pulse_reset"):
-            self._console.pulse_reset()  # type: ignore[union-attr]
+        for con in sharing:
+            if hasattr(con, "pulse_reset"):
+                con.pulse_reset()
+                break
 
     def erase(self) -> None:
         with self._port_handover():
@@ -291,12 +384,14 @@ class Node:
                 return run_oe_test(export, host, suites, timeout, Path(d)).to_wire()
 
     def reset(self) -> None:
-        if self._console is not None and self._console.is_open:
-            self._console.mark()
-            if self._shares_port() and hasattr(self._console, "pulse_reset"):
-                self._console.pulse_reset()  # type: ignore[attr-defined]
+        for con in self.consoles.opened():
+            con.mark()
+        for con in self._sharing():
+            if hasattr(con, "pulse_reset"):
+                con.pulse_reset()
                 return
-        self._flash.reset()
+        with self._port_handover():  # a debug probe an RTT console has open
+            self._flash.reset()
 
     @property
     def dut_id(self) -> str | None:
@@ -309,8 +404,8 @@ class Node:
         return self._dut_id
 
     def close(self) -> None:
-        if self._console is not None:
-            self._console.close()
+        for con in self.consoles.drivers().values():
+            con.close()
         if self._gpio is not None:
             self._gpio.close()
         for inst in {id(i): i for i in (self._meter, *self.instruments.values())}.values():
@@ -323,7 +418,10 @@ class Node:
         for cap, drv in (
             ("power", self.power),
             ("flash", self._flash),
-            ("console", self._console),
+            *(
+                (name if name == "console" else f"consoles.{name}", con)
+                for name, con in self.consoles.drivers().items()
+            ),
             ("gpio", self._gpio),
             ("meter", self._meter),
             *instruments,
@@ -481,13 +579,27 @@ def open_station(
     for role, device in (roles or {d.role: d for d in station.devices}).items():
         log_role = (log_names or {}).get(role, role)
         log = attachments / f"console-{log_role}.log" if attachments else None
+        consoles = {
+            name: con
+            for i, (name, cfg) in enumerate(device.named_consoles().items())
+            if (
+                con := make(
+                    "console", cfg, device, actions, log_path=console_log(log, name if i else None)
+                )
+            )
+            is not None
+        }
+        default = next(iter(consoles), "console")
         nodes[role] = Node(
             role=role,
             target=device.target,
             labels=station.device_labels(device),
             power=make("power", device.power, device, actions),
             flash_driver=make("flash", device.flash, device, actions),
-            console=make("console", device.console, device, actions, log_path=log),
+            console=consoles.pop(default, None),
+            consoles=consoles,
+            console_name=default,
+            own_supply=[n for n, c in (device.consoles or {}).items() if not c.board_powered],
             actions=actions,
             allow_protection_writes=device.allow_protection_writes,
             gpio=make("gpio", device.gpio, device, actions),
@@ -514,8 +626,8 @@ def open_station(
                 _power_up_for_console(n)
             # Consoles open before anything else so boot output after power-on or flash is captured.
             for n in nodes.values():
-                if n.has_console:
-                    n.console.open()
+                for name in n.consoles:
+                    n.consoles[name].open()
         except Exception:
             handle.close()
             raise
@@ -557,13 +669,15 @@ def _power_up_for_console(node: Node, timeout: float | None = None) -> None:
     if not isinstance(node.power, _ConsoleAwarePower):
         return  # no power control
     node.power._power.on()
-    port = getattr(node._console, "port", None)
-    if not port or not ports.is_local(port):
+    waiting = _powered_ports(node)
+    if not waiting:
         return
     deadline = time.monotonic() + (timeout or node.port_timeout_s or PORT_TIMEOUT_S)
-    while not ports.present(port):
+    while missing := [p for p in waiting if not ports.present(p)]:
         if time.monotonic() > deadline:
-            raise _port_not_enumerating(node.power._power, port, "did not appear after power on")
+            raise _port_not_enumerating(
+                node.power._power, missing[0], "did not appear after power on"
+            )
         time.sleep(0.2)
     time.sleep(0.3)  # let udev finish with the new port
 
@@ -607,8 +721,8 @@ def check_power_wiring(node: Node, timeout: float = 10.0) -> tuple[bool, str] | 
 
     if not isinstance(node.power, _ConsoleAwarePower):
         return None
-    port = getattr(node._console, "port", None)
-    if not port or not ports.is_local(port):
+    port = next(iter(_powered_ports(node)), None)
+    if port is None:
         return None
     power = node.power._power
     if not getattr(power, "powers_console", True):

@@ -102,7 +102,7 @@ Plain `pytest` reports them as not found.
 
 | Fixture | What it gives you |
 | --- | --- |
-| `dut` | The device under test: `power`, `flash()`, `console`, `gpio`, `meter` and `instruments`, plus `shell` and `boot_to_shell()` on a [Linux board](#linux-boards) |
+| `dut` | The device under test: `power`, `flash()`, `console`, `consoles["name"]` on a board with [several](inventory-format.md#several-consoles), `gpio`, `meter` and `instruments`, plus `shell` and `boot_to_shell()` on a [Linux board](#linux-boards) |
 | `node` | `node(role)`: another node of a [multi-node topology](simulation.md), with the same parts as `dut`, and its build's image as `node(role).image` |
 | `station` | The station itself |
 | `measure(name, value, unit="", *, min=, max=, marginal_min=, marginal_max=, equals=, matches=, dims=)` | Records a measurement on the current test and judges it against its limits |

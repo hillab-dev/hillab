@@ -222,6 +222,31 @@
       "title": "Canary",
       "type": "object"
     },
+    "ConsoleConfig": {
+      "additionalProperties": true,
+      "description": "One of a device's named consoles (decision 0045): a driver, its settings, and two of\nHIL Lab's own.",
+      "properties": {
+        "board_powered": {
+          "default": true,
+          "title": "Board Powered",
+          "type": "boolean"
+        },
+        "default": {
+          "default": false,
+          "title": "Default",
+          "type": "boolean"
+        },
+        "driver": {
+          "title": "Driver",
+          "type": "string"
+        }
+      },
+      "required": [
+        "driver"
+      ],
+      "title": "ConsoleConfig",
+      "type": "object"
+    },
     "Device": {
       "additionalProperties": false,
       "properties": {
@@ -251,6 +276,21 @@
             }
           ],
           "default": null
+        },
+        "consoles": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ConsoleConfig"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consoles"
         },
         "flash": {
           "anyOf": [

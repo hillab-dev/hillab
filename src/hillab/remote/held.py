@@ -83,6 +83,7 @@ def find(station: str, coordinator: str | None = None) -> dict[str, Any] | None:
 def station(held: dict[str, Any]) -> Station:
     """The held lease's station, reached through the coordinator's proxy with its token."""
     from hillab.remote.client import unix_url
+    from hillab.remote.protocol import consoles_back
 
     coordinator = held["coordinator"]
     if coordinator.startswith("unix:"):
@@ -90,4 +91,5 @@ def station(held: dict[str, Any]) -> Station:
     else:
         url = coordinator.rstrip("/") + held["proxy"]
     ref = AgentRef(name="coordinator", url=url, key=held["token"])
-    return Station.model_validate(held["station_config"]).with_agent(ref)
+    config = consoles_back(held["station_config"], held.get("consoles"))
+    return Station.model_validate(config).with_agent(ref)

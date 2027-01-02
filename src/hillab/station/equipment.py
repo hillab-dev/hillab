@@ -86,7 +86,6 @@ class Piece:
 def driver_refs(station: Station) -> list[EquipmentRef]:
     """What the station's drivers say they depend on, from their settings alone."""
     from hillab.station.drivers import registry
-    from hillab.station.drivers.slots import DEVICE_SLOTS
 
     def of(slot: str, driver: str | None, settings: dict[str, Any]) -> list[EquipmentRef]:
         if not driver or driver == "none":
@@ -104,10 +103,8 @@ def driver_refs(station: Station) -> list[EquipmentRef]:
 
     out: list[EquipmentRef] = []
     for d in station.devices:
-        for slot in DEVICE_SLOTS:
-            cfg = getattr(d, slot)
-            if cfg is not None:
-                out += of(slot, cfg.driver, dict(cfg.settings))
+        for _, slot, cfg in d.drivers():
+            out += of(slot, cfg.driver, dict(cfg.settings))
     for inst in station.instruments:
         out += of(inst.kind, inst.driver, dict(inst.model_extra or {}))
     return out
@@ -177,15 +174,11 @@ def chain(pieces: dict[str, Piece], pid: str) -> list[str]:
 def _declarers(stations: list[Station], pid: str) -> list[tuple[type, dict[str, Any]]]:
     """The driver classes (with their settings) that declare piece ``pid``."""
     from hillab.station.drivers import registry
-    from hillab.station.drivers.slots import DEVICE_SLOTS
 
     out = []
     for st in stations:
-        configs = [
-            (slot, getattr(d, slot))
-            for d in st.devices
-            for slot in DEVICE_SLOTS
-            if getattr(d, slot)
+        configs: list[tuple[str, Any]] = [
+            (slot, cfg) for d in st.devices for _, slot, cfg in d.drivers()
         ]
         configs += [(i.kind, i) for i in st.instruments]
         for slot, cfg in configs:

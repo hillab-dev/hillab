@@ -13,6 +13,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   and target. On an RTT console it also warns when the board has no RTT control block, instead of
   staying silent. Both go to stderr. Anyone who may lease the station sees its port or probe serial
   number there.
+- A device can have [several consoles](https://hillab.run/docs/inventory-format/#several-consoles), for
+  example one per core: name them in `consoles:`. Each has its own log, a test reads them as
+  `dut.consoles["m7"]`, and `hil lab console --name m7` opens one. `console:` works as before. An
+  older coordinator or client sees only the default console.
+- `hil lab reset`, and `dut.reset()` in a test, work while an RTT console on the same debug probe is
+  open. The probe used to be busy.
 - Flashing a board whose RTT console finds no control block starts at once. It could wait half a minute
   for the search of the board's RAM to end.
 - A console driver can have a `describe()` method for that line. See [writing

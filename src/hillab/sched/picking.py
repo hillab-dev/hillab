@@ -103,7 +103,9 @@ def consoles_fit(
     """The candidates whose console the job's image can talk on (issue #61): an image whose
     ELF has no RTT control block can't be heard on a station whose console is RTT. Where the
     image can't be told (no ELF, or a stripped one), every candidate fits."""
-    rtt = [c for c in cands if c.device.console is not None and c.device.console.driver == "rtt"]
+    rtt = [
+        c for c in cands if (con := c.device.default_console) is not None and con.driver == "rtt"
+    ]
     if not rtt:
         return cands
     from hillab.build.consoles import has_rtt
