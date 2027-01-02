@@ -4,6 +4,16 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+- A drain that waits for a busy station is kept when the coordinator restarts. It used to be
+  forgotten, and the station went on taking jobs.
+- Several people can drain the same station, and `hil status` shows who asked and why.
+  `hil lab requalify --drained-for "<reason>"` ends only the drain with that reason. The example
+  `maintain.yml` uses it, so a station that somebody drains while the playbook runs stays drained. It
+  needs a coordinator of this release.
+
+## 0.25.0 (several consoles per device, and help finding a board's console port)
+
+- The logo and the links to files in the README work on [PyPI](https://pypi.org/project/hillab/).
 - The example Ansible playbooks install your own packages next to HIL Lab (`hillab_packages`) and set
   the agent's environment (`hillab_agent_env`), for drivers and passwords your station files need.
 - `bench.yml` fails if the agent doesn't register with the coordinator. It used to end without an
@@ -32,12 +42,6 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   drained. It used to put it back in use.
 - `hil repro` reruns only the job you name, on its own target. For a test that runs on several targets
   it used to rerun them all, and could compare the original with another target's job.
-- A drain that waits for a busy station is kept when the coordinator restarts. It used to be
-  forgotten, and the station went on taking jobs.
-- Several people can drain the same station, and `hil status` shows who asked and why.
-  `hil lab requalify --drained-for "<reason>"` ends only the drain with that reason. The example
-  `maintain.yml` uses it, so a station that somebody drains while the playbook runs stays drained. It
-  needs a coordinator of this release.
 
 ## 0.24.4 (the Zephyr SDK installs on a clean machine)
 

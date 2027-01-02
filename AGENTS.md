@@ -28,6 +28,17 @@ Open work is tracked in [GitHub issues](https://github.com/hillab-dev/hillab/iss
 else. The plans in `notes/plans/` are retired: read them for history, don't take tasks from them or
 add to them.
 
+## Releasing
+
+Ask before you tag or push a tag: a `v*` tag publishes to PyPI, which can't be overwritten.
+
+1. On a branch `release/X.Y.Z`, rename CHANGELOG.md's "## Unreleased" to "## X.Y.Z (summary)".
+2. Run `python scripts/version_pins.py`.
+3. Commit as "Release X.Y.Z", open a pull request and merge it.
+4. Tag the merge commit `vX.Y.Z` and push the tag. `.github/workflows/release.yml` does the rest.
+5. Check that https://pypi.org/project/hillab/ shows the logo and that its links load, then
+   publish the draft GitHub release.
+
 ## Documentation
 
 - User documentation lives in `docs/` and is published at hillab.run/docs/. The landing page at

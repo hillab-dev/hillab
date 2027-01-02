@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="design/logo/hillab-wordmark-on-dark.svg">
-    <img alt="HIL Lab" src="design/logo/hillab-wordmark.svg" width="280">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hillab-dev/hillab/main/design/logo/hillab-wordmark-on-dark.svg">
+    <img alt="HIL Lab" src="https://raw.githubusercontent.com/hillab-dev/hillab/main/design/logo/hillab-wordmark.svg" width="280">
   </picture>
 </p>
 
@@ -12,7 +12,7 @@
   <a href="https://hillab.run/docs/">Documentation</a> ·
   <a href="https://hillab.run/docs/quickstart/">Quickstart</a> ·
   <a href="https://hillab.run/docs/changelog/">Changelog</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="https://github.com/hillab-dev/hillab/blob/main/CONTRIBUTING.md">Contributing</a>
 </p>
 
 <!-- --8<-- [start:intro] -->
@@ -110,7 +110,7 @@ def test_pair(booted, measure):
 ```
 
 `init` writes a plan, a first test and your bench's inventory. Yocto projects start from
-[the example](examples/yocto-qemu) instead. The [guides](https://hillab.run/docs/guides/)
+[the example](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu) instead. The [guides](https://hillab.run/docs/guides/)
 cover a first run in an emulator with no board, a board on your desk, your CI and a shared lab.
 Start with the [quickstart](https://hillab.run/docs/quickstart/) or pick the one that matches your setup.
 
@@ -130,16 +130,16 @@ The documentation is at **[hillab.run/docs](https://hillab.run/docs/)**:
 - [Extending HIL Lab](https://hillab.run/docs/extending/) with your own drivers, runners,
   simulators, build systems and plug-ins
 
-Complete example projects: [Zephyr](examples/zephyr-hil-demo), [ESP-IDF](examples/esp-idf-demo)
-and [Yocto](examples/yocto-qemu).
+Complete example projects: [Zephyr](https://github.com/hillab-dev/hillab/tree/main/examples/zephyr-hil-demo), [ESP-IDF](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo)
+and [Yocto](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu).
 
 ## Contributing
 
-Bug reports, questions and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains
+Bug reports, questions and pull requests are welcome. [CONTRIBUTING.md](https://github.com/hillab-dev/hillab/blob/main/CONTRIBUTING.md) explains
 how to set up a development environment and run the tests.
 
 HIL Lab, formerly Jigworks, took its current name in 0.17.0. [What changed](https://hillab.run/docs/name/).
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](https://github.com/hillab-dev/hillab/blob/main/LICENSE)

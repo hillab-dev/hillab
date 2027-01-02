@@ -1,8 +1,7 @@
 [project]
 name = "hillab"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 description = "Continuous verification infrastructure for embedded systems."
-readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [{ name = "Jonathan Beri" }]
@@ -154,7 +153,7 @@ docs = ["mkdocs-material>=9.6", "mkdocs-llmstxt>=0.5", "pagefind[bin]>=1.6"]
 conflicts = [[{ group = "dev" }, { group = "docs" }]]
 
 [build-system]
-requires = ["hatchling>=1.25", "hatch-vcs>=0.4"]
+requires = ["hatchling>=1.25", "hatch-vcs>=0.4", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
@@ -162,6 +161,14 @@ source = "vcs"
 # Releases are tags vX.Y.Z. A copy without git history (an rsync, a source tarball without
 # PKG-INFO) builds as this version.
 raw-options = { fallback_version = "0.0.0" }
+
+# PyPI keeps each release's page, so its links point at that release's tag, not at main.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+substitutions = [
+  { pattern = '(github(?:usercontent)?\.com/hillab-dev/hillab/(?:blob/|tree/)?)main/', replacement = '\1v$HFPR_VERSION/' },
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hillab"]
