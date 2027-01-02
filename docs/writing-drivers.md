@@ -123,6 +123,10 @@ every attempt that opens one records it. Mark a driver `proven` once it has run 
 - A console driver can have `describe()`, which returns one line for `hil lab console` to show when
   it opens, such as the driver and its port. The default is the driver's `name`. Anyone who may
   lease the station sees it, so leave out passwords.
+- A console driver can have a classmethod `candidates(device, local)` for `hil lab identify`. It
+  returns the settings of each console the driver could open for the board, as a list of dicts.
+  `device` is the board's inventory entry, and `local` lists the serial ports the board may have.
+  Opening one must send nothing to the board.
 - A flash or console driver can have `shell_transport()`, which returns its own way to a Linux
   board's shell for `dut.shell`, such as adb or telnet. The object needs a `via` name and three
   methods: `run(command, timeout_s)` returning `hillab.station.linux.Result(rc, output)`,

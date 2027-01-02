@@ -220,6 +220,75 @@ def lab_console(
                 copy.close()
 
 
+@lab_app.command("identify")
+def lab_identify(
+    station: StationArg,
+    role: RoleOpt = "dut",
+    seconds: Annotated[
+        float, typer.Option("--seconds", help="How long to listen after the reset (1 to 60).")
+    ] = 5.0,
+    url: UrlOpt = None,
+    inventory: InvOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Which port is the board's console: open each one, reset the board, show what they print.
+
+    It suggests the inventory's `console` line. It flashes nothing, sends nothing to the board's
+    ports and doesn't change the inventory."""
+    from hillab.station.drivers.base import DriverError
+    from hillab.station.identify import identify, other_devices, suggestion
+
+    with _station(
+        station, url=url, inventory=inventory, home=home, open_consoles=False, short=True
+    ) as h:
+        node = _node(h, role)
+        st = h.station
+        device = next(d for d in st.devices if d.role == role)
+        try:
+            if hasattr(node, "identify"):  # an agent's station: its ports are there
+                result = node.identify(seconds)
+            else:
+                from hillab.cli.lab import _inventory
+
+                _, inv = _inventory(inventory, home)
+                others = other_devices(st, role, inv.stations)
+                result = identify(node, device, others, seconds)
+        except DriverError as e:
+            raise _fail(e) from e
+    found = result["ports"]
+    if not found:
+        typer.echo(f"{station} {role}: no serial port found for it", err=True)
+        raise typer.Exit(1)
+    if not result["known"]:
+        typer.echo(
+            "its inventory entry names no connected USB device (`serial`), so these are the ports "
+            "no station has:",
+            err=True,
+        )
+    for p in found:
+        now = f" (now `{p['name']}`)" if p["name"] else ""
+        typer.echo(f"{p['about']}{now}")
+        if p["readable"]:
+            for line in p["lines"]:
+                typer.echo(f"    {line}")
+        elif p["error"]:
+            typer.echo(f"    error: {p['error']}")
+        elif p["chars"]:
+            typer.echo(f"    {p['chars']} characters that aren't text: another baud rate?")
+        else:
+            typer.echo("    printed nothing")
+    if result["not_reset"]:
+        typer.echo(f"the board could not be reset: {result['not_reset']}", err=True)
+    canary = st.canary.expect if st.canary else None
+    line = suggestion(result, canary)
+    if line is None:
+        typer.echo(
+            "no port printed text: does its firmware print anything after a reset?", err=True
+        )
+        raise typer.Exit(1)
+    typer.echo("\nfor the inventory:\n" + "\n".join(f"  {row}" for row in line.splitlines()))
+
+
 def _attach(console: Any, copy: Any) -> None:
     import os
     import threading

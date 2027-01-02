@@ -833,6 +833,13 @@ class RemoteNode:
             self._flash_wait,
         )
 
+    def identify(self, seconds: float) -> dict[str, Any]:
+        """What each of the board's ports prints after a reset (``station/identify.py``)."""
+        with self.actions.track("agent:console", "identify"):
+            return self._lease.call(
+                f"nodes/{self.role}/identify", {"seconds": seconds}, self._flash_wait + seconds
+            )
+
     def erase(self) -> None:
         with self.actions.track("agent:flash", "erase"):
             self._flash_call("erase")

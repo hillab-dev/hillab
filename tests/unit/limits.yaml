@@ -60,6 +60,7 @@ settings:  # the default of a setting: config.* and inventory.* are schema paths
 
 arguments:  # a default that whoever calls it can change: test code, a command's option, an MCP tool
   - cli/ops.py:health(timeout)
+  - station/identify.py:LISTEN_S
   - integrations/mcp.py:build_server.wait_for_run(timeout_seconds)
   - remote/client.py:RemoteConsole.expect(timeout)
   - remote/client.py:RemoteShell.get(timeout)
@@ -295,6 +296,8 @@ fixed:
       - remote/client.py:ABOUT_S
       - station/drivers/rtt.py:SEND_TIMEOUT_S
       - station/drivers/serial.py:STALE_OPEN_S
+      - station/identify.py:SETTLE_S
+      - station/identify.py:LISTEN_MAX_S
       - station/drivers/uhubctl.py:UhubctlPower.enumeration_failed(since_s)
       - station/drivers/gpio.py:FakeGpio.__init__(echo_delay)
       - station/handle.py:_ConsoleAwarePower.PROBE_SETTLE_S

@@ -432,6 +432,16 @@ class Agent:
                     )
                 if op == "self_check":
                     return [list(c) for c in node.self_check()]
+                if op == "identify":  # which port is its console: the ports are here
+                    from hillab.station.identify import LISTEN_S, identify, other_devices
+
+                    st = lease.station
+                    return identify(
+                        node,
+                        next(d for d in st.devices if d.role == role),
+                        other_devices(st, role, self.inventory.stations),
+                        float(body.get("seconds") or LISTEN_S),
+                    )
                 if op == "shell":  # dut.shell (decision 0025): the board's link is here
                     return self._shell(lease, node, body)
             except DriverError as e:

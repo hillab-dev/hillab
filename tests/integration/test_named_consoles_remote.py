@@ -100,5 +100,9 @@ def test_through_the_coordinator(home, lab, tmp_path, monkeypatch):
             assert "linux here" in r.stdout and "its consoles: linux, m7" in r.stderr, r.output
             r = CliRunner().invoke(app, [*args, "--name", "m33"], input="")
             assert r.exit_code == 1 and "no console 'm33'" in r.output
+
+            find = ["lab", "identify", "imx", "--seconds", "1", "--home", str(home.root)]
+            r = CliRunner().invoke(app, find)
+            assert "fake (now `linux`)" in r.stdout and "fake (now `m7`)" in r.stdout, r.output
         finally:
             d.stop()
