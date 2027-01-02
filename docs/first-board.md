@@ -155,8 +155,8 @@ You need two things from the board: its probe or flash serial number, and its co
     ```
 
 Some boards have several serial ports. `init` writes the first, or the second for an nRF54L15 DK,
-whose console is there, and names the others in a comment. If the console stays silent, try
-another one.
+whose console is there, and names the others in a comment. If the console stays silent,
+[`hil lab identify`](inventory-format.md#which-port-is-the-console) shows which port prints.
 
 ## Name the console port
 

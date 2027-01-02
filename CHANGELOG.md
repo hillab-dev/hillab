@@ -17,6 +17,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   example one per core: name them in `consoles:`. Each has its own log, a test reads them as
   `dut.consoles["m7"]`, and `hil lab console --name m7` opens one. `console:` works as before. An
   older coordinator or client sees only the default console.
+- `hil lab identify <station>` finds a board's console port: it opens each of the board's serial
+  ports, resets the board, shows what each one prints and suggests the inventory line.
 - `hil lab reset`, and `dut.reset()` in a test, work while an RTT console on the same debug probe is
   open. The probe used to be busy.
 - Flashing a board whose RTT console finds no control block starts at once. It could wait half a minute

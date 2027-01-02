@@ -833,6 +833,21 @@ class RemoteNode:
             self._flash_wait,
         )
 
+    def identify(self, seconds: float) -> dict[str, Any]:
+        """What each of the board's ports prints after a reset (``station/identify.py``)."""
+        with self.actions.track("agent:console", "identify"):
+            try:
+                return self._lease.call(
+                    f"nodes/{self.role}/identify", {"seconds": seconds}, self._flash_wait + seconds
+                )
+            except DriverError as e:
+                if "no operation" not in str(e):
+                    raise
+                raise DriverError(
+                    "the station's agent runs a HIL Lab release without `identify`: update it there",
+                    code="not_supported",
+                ) from e
+
     def erase(self) -> None:
         with self.actions.track("agent:flash", "erase"):
             self._flash_call("erase")

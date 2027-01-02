@@ -417,7 +417,8 @@ def render_stations(
         if others:
             msgs.append(
                 f"note: it has {len(others) + 1} serial ports. The inventory uses {port}; if "
-                f"the console stays silent, try {' or '.join(others)}"
+                f"the console stays silent, `hillab lab identify {board_name}-{chr(ord('a') + i)}` "
+                f"shows which one prints (or try {' or '.join(others)})"
             )
     if len(found) > 1 and not serials:
         msgs.append(

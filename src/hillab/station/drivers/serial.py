@@ -47,6 +47,17 @@ class SerialConsole(Console):
         self._gen = 0
         self.device: str | None = None  # what self.port resolved to when last opened
 
+    @classmethod
+    def candidates(cls, device: Any, local: list[str]) -> list[dict[str, Any]]:
+        """One per serial port the board may have (``hillab lab identify``)."""
+        from hillab.station import ports
+
+        flash = device.flash
+        # the flash tool's port on an ESP32: its DTR and RTS are wired to reset and boot mode
+        wired = flash.settings.get("port") if flash and flash.driver == "esptool" else None
+        quiet = {"dtr": False, "rts": False}
+        return [{"port": p, **(quiet if wired and ports.same(p, wired) else {})} for p in local]
+
     def describe(self) -> str:
         from hillab.station import ports
 

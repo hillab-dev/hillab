@@ -11,7 +11,7 @@ import pytest
 from hillab.api.models import AgentRegistration
 from hillab.home import Config, HealthConfig
 from hillab.remote import held, protocol
-from hillab.remote.agent import stations_json
+from hillab.remote.agent import AgentError, stations_json
 from hillab.remote.client import open_remote_station
 from hillab.sched.daemon import Daemon
 from hillab.station.drivers.base import DriverError
@@ -100,5 +100,16 @@ def test_through_the_coordinator(home, lab, tmp_path, monkeypatch):
             assert "linux here" in r.stdout and "its consoles: linux, m7" in r.stderr, r.output
             r = CliRunner().invoke(app, [*args, "--name", "m33"], input="")
             assert r.exit_code == 1 and "no console 'm33'" in r.output
+
+            find = ["lab", "identify", "imx", "--seconds", "1", "--home", str(home.root)]
+            r = CliRunner().invoke(app, find)
+            assert "fake (now `linux`)" in r.stdout and "fake (now `m7`)" in r.stdout, r.output
+
+            def older(self, lease, role, op, body):
+                raise AgentError(404, f"no operation {op!r}")
+
+            monkeypatch.setattr(type(lb.agent), "node_op", older)
+            r = CliRunner().invoke(app, find)
+            assert r.exit_code == 1 and "update it there" in r.output
         finally:
             d.stop()

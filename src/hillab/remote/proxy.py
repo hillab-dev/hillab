@@ -507,8 +507,8 @@ def _changes(op: str, payload: bytes) -> bool:
     call, or a node operation other than a read."""
     if op in ("heartbeat", "end") or op.startswith("instruments/"):
         return False
-    if not op.endswith("/call"):
-        return op.rsplit("/", 1)[-1] not in READ_ONLY_OPS
+    if not op.endswith("/call"):  # `identify` resets the board and no more, as `reset` does
+        return op.rsplit("/", 1)[-1] not in READ_ONLY_OPS | {"identify"}
     try:
         body = json.loads(payload)
     except ValueError:

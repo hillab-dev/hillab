@@ -95,6 +95,28 @@ labels you write, every device also has:
 - one label per instrument wired to it, named for the instrument's kind, with the instrument's id
   as its value (`meter: ppk2-a`).
 
+### Which port is the console
+
+A debug probe or a USB-serial chip can have several ports, and their names don't say which one the
+firmware prints on. To find out:
+
+```sh
+hil lab identify nrf54l15dk-a
+```
+
+It leases the station, opens each of the board's serial ports, resets the board, and shows what each
+port printed in the next 5 seconds (`--seconds` changes that). Then it suggests the `console` line, or
+the `consoles` lines if several ports printed. It flashes nothing, sends nothing to the ports and
+doesn't change the inventory. The board's firmware has to print something after a reset.
+
+The board's ports are those of the USB device that its entry names, by `serial`, the flash tool's port
+or serial number, or the present console. If the entry names none that is connected, the command tries
+the ports that no station in the same inventory uses. It never opens another station's port, since that
+can reset an ESP32.
+
+A lease opens the console in the inventory first, and fails if that port doesn't exist. Leave `console`
+out until you know it.
+
 ### Several consoles
 
 Some boards have a console per core, or one on RTT beside the UART. Name them in `consoles`, and mark

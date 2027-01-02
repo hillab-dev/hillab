@@ -241,6 +241,9 @@ ls -l /dev/serial/by-id/            # stable console paths (ttyACM0 changes on r
 uhubctl                             # hub locations (e.g. 1-1.2) and port numbers
 ```
 
+If a board has several serial ports, write its entry without a `console`, then let
+[`hil lab identify`](inventory-format.md#which-port-is-the-console) find it.
+
 The [inventory format](inventory-format.md) describes the file, and the demo has a
 [complete example](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/stations.yaml).
 Add canary images too, so HIL Lab can tell a bad board from bad code. The demo explains
