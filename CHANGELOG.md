@@ -10,6 +10,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `hil lab requalify --drained-for "<reason>"` ends only the drain with that reason. The example
   `maintain.yml` uses it, so a station that somebody drains while the playbook runs stays drained. It
   needs a coordinator of this release.
+- A hub or network plug marked `suspect` is `ready` again after `hil lab requalify` passes the canary
+  of a station behind it. It used to wait for the next job. A station without a canary no longer
+  clears the mark.
 
 ## 0.25.0 (several consoles per device, and help finding a board's console port)
 
