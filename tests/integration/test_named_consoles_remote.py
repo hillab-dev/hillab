@@ -70,6 +70,9 @@ def test_through_the_coordinator(home, lab, tmp_path, monkeypatch):
     from hillab.cli import app
     from hillab.sched.client import DaemonClient
 
+    # The agent below registers once and sends no heartbeats: on a slow runner the test outlasts
+    # the limit, and the coordinator marks the station suspect.
+    monkeypatch.setattr(protocol, "LOST_S", 600.0)
     with loopback_agent(lab, tmp_path / "lb") as lb:
         d = Daemon(home, Config(health=HealthConfig(canary_idle=None)), None, poll=False)
         d.start()
