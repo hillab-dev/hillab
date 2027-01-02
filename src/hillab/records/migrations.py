@@ -104,6 +104,12 @@ def _m7_groups_missing(conn: Connection, dialect: str) -> None:
         _add_column(conn, table, "hosted_domain", "VARCHAR")
 
 
+def _m8_station_drains(conn: Connection, dialect: str) -> None:
+    """``station.drains``: who asked for a station to be drained, and why, kept over a restart.
+    Rows from before have none."""
+    _add_column(conn, "station", "drains", "TEXT")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
     (2, "attempt.emulated", _m2_attempt_emulated),
     (3, "queue.project; history's indexes; meta.store_id", _m3_fair_share_and_history),
@@ -115,6 +121,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
     (5, "run.ci_url", _m5_ci_url),
     (6, "station_event.cause, agent", _m6_station_event_cause),
     (7, "session and person: groups_missing, hosted_domain", _m7_groups_missing),
+    (8, "station.drains", _m8_station_drains),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

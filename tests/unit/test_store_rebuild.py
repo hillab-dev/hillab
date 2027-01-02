@@ -85,6 +85,33 @@ def test_rebuild_keeps_quarantined_and_drained_stations(home, fake_lab):
     assert SchedState(rebuild_index(home)[0]).station_states()[b]["state"] == "ready"
 
 
+def test_rebuild_keeps_the_drain_requests(home, fake_lab):
+    state = SchedState(Index(home.index_location))
+    book = StationBook(
+        fake_lab,
+        home.locks,
+        ResultsTree(home.results),
+        persist=state.save_station,
+        record_event=state.station_event,
+    )
+    a, b = "fake-bench/nrf-a", "fake-bench/nrf-b"
+    book.drain(a, "drained by ann: cable")
+    book.drain(a, "drained by bob: update")
+    book.end_drains(a, ["drained by ann: cable"])
+    assert book.acquire(b, "job-1")
+    book.drain(b, "drained by ann: cable")  # waits for the job
+    state.index.engine.dispose()
+
+    def drains() -> dict[str, list[str]]:
+        rows = SchedState(rebuild_index(home)[0]).station_states()
+        return {sid: json.loads(r["drains"] or "[]") for sid, r in rows.items()}
+
+    assert drains() == {a: ["drained by bob: update"], b: ["drained by ann: cable"]}
+    book.undrain(a, "back")
+    book.undrain(b, "never mind")  # still waiting
+    assert drains() == {a: [], b: []}
+
+
 def test_a_station_left_leased_comes_back_ready(home):
     tree = ResultsTree(home.results)
     tree.append_station_event(

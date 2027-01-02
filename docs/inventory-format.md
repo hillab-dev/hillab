@@ -657,7 +657,10 @@ After every job and lease, a station with a canary gets its known-good image wri
 You can also take a station out of service by hand:
 
 - `hil lab drain <station>` takes it out of scheduling (`drained`). A busy station finishes
-  its job or lease first. `hil lab undrain` returns it.
+  its job or lease first. `hil lab undrain` returns it. When several people have drained a
+  station, `hil status` shows each request, and `undrain` or `requalify` ends them all. To end
+  only your own, run `hil lab requalify <station> --drained-for "<reason>"` with the reason you
+  gave: if somebody else's request remains, the station stays drained.
 - `hil lab forget <lab>/<station>` forgets a station you've taken out of its station file,
   or whose agent no longer offers it. It leaves the station list and the report; its history
   and results stay. A station that's still in the inventory is refused.

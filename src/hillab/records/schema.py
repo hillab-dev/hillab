@@ -186,6 +186,7 @@ station_t = Table(
     Column("last_canary", Float),
     Column("canary_failures", Integer),
     Column("owner", String),
+    Column("drains", Text),  # JSON list: the drain requests in force (schema 8)
     Column("updated_at", String),
 )
 

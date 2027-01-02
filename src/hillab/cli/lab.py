@@ -460,6 +460,14 @@ def lab_requalify(
     cycles: Annotated[
         int | None, typer.Option("--cycles", min=1, help="Canary cycles that must all pass.")
     ] = None,
+    drained_for: Annotated[
+        str | None,
+        typer.Option(
+            "--drained-for",
+            help="End only the drain asked for with this reason. If somebody else drained the "
+            "station too, it stays drained and no canary runs.",
+        ),
+    ] = None,
     inventory: InvOpt = None,
     home: HomeOpt = None,
     json_out: JsonOpt = False,
@@ -477,6 +485,9 @@ def lab_requalify(
     h, inv = _inventory(inventory, home)
     h.ensure()
     if ":" in station:  # shared equipment: its check, then a canary per port behind it
+        if drained_for is not None:
+            typer.echo("--drained-for is for stations, not shared equipment", err=True)
+            raise typer.Exit(2)
         _equipment_op(h, station, "requalify", {}, json_out)
         return
     sid = inv.get(station).qualified_id
@@ -485,7 +496,10 @@ def lab_requalify(
         # 3 canary cycles; through an agent each is ~20 s (hub power cycle, upload, flash)
         res = client.post(
             f"/stations/{sid.replace('/', '~')}/requalify",
-            {"cycles": cycles} if cycles else {},
+            {
+                **({"cycles": cycles} if cycles else {}),
+                **({"drained_for": drained_for} if drained_for is not None else {}),
+            },
             timeout=CANARY_WAIT_S * max(1.0, (cycles or 3) / 3),
         )
     else:
@@ -517,13 +531,14 @@ def lab_requalify(
                 raise typer.Exit(2)
             try:
                 with _audited(h):  # a canary may quarantine it
-                    r = keeper.requalify(sid, cycles)
+                    r = keeper.requalify(sid, cycles, drained_for)
             finally:
                 book.release(sid)
             res = {
                 "ok": r.ok,
                 "state": book.state(sid),
                 "cycles": [{"ok": c.ok, "message": c.message} for c in r.cycles],
+                **({"kept": r.kept} if r.kept else {}),
             }
             _audit(
                 h,
@@ -540,6 +555,9 @@ def lab_requalify(
     else:
         for i, c in enumerate(res.get("cycles", []), 1):
             typer.echo(f"  cycle {i}: {'ok' if c['ok'] else 'FAILED'}  {c['message']}")
+        if res.get("kept"):
+            typer.echo(f"{sid}: not requalified, still {res['state']}: {'; '.join(res['kept'])}")
+            raise typer.Exit(0)
         typer.echo(
             f"{sid}: {'requalified, now ' if res['ok'] else 'not requalified, still '}{res.get('state')}"
         )

@@ -19,6 +19,7 @@ from hillab.records.writer import ResultsTree
 from hillab.sched.client import DaemonClient
 from hillab.sched.daemon import Daemon
 from hillab.sched.engine import Engine, RunRequest
+from hillab.sched.state import SchedState
 from hillab.sched.stations import StationBook
 from hillab.station.drivers.fake import FakeBoard
 from hillab.station.inventory import Inventory
@@ -147,6 +148,63 @@ def test_status_shows_a_drain_that_waits_for_a_busy_station(daemon, home):
     daemon.lease_end(lease["lease_id"])
     st = daemon.status()["stations"][sid]
     assert st["state"] == "drained" and "drain_pending" not in st
+
+
+def test_a_pending_drain_survives_a_restart(home, fake_lab):
+    """A coordinator killed while a drain waited for a job (#291)."""
+    sid, cfg = "fake-bench/nrf-b", Config(health=HealthConfig(canary_idle=None))
+    state = SchedState(Index(home.index_location))
+    book = StationBook(fake_lab, home.locks, None, persist=state.save_station)
+    assert book.acquire(sid, "job-1")
+    assert book.drain(sid, "drained by ann: broken cable") == "leased"
+    book.info[sid].lock.release()  # as the kernel does when the process dies
+    state.index.engine.dispose()
+    for _ in range(2):  # and it stays so over the next one
+        d = Daemon(home, cfg, fake_lab, poll=False)
+        d.start()
+        try:
+            st = d.status()["stations"][sid]
+            assert st["state"] == "drained" and st["drains"] == ["drained by ann: broken cable"]
+            assert d.status()["stations"]["fake-bench/nrf-a"]["state"] == "ready"
+        finally:
+            d.stop()
+
+
+def test_requalify_for_one_reason_leaves_others_drains(daemon, home):
+    """Somebody drains a station that maintain.yml has already drained (#297)."""
+    lab = ("--inventory", str(LAB))
+    sid = "fake-bench/nrf-b"
+    mine = ("lab", "requalify", "nrf-b", "--drained-for", "updating pi", *lab)
+    daemon.drain("nrf-b", by="ansible", reason="updating pi")
+    daemon.drain("nrf-b", by="ann", reason="broken cable")
+    line = next(ln for ln in invoke(home, "status").output.splitlines() if sid in ln)
+    assert "drained by ansible: updating pi; drained by ann: broken cable" in line
+    flashed = flashes("nrf-b")
+    r = invoke(home, *mine)
+    assert r.exit_code == 0 and "still drained: drained by ann: broken cable" in r.output
+    assert flashes("nrf-b") == flashed  # ann may be at the board: no canary
+    assert daemon.status()["stations"][sid]["drains"] == ["drained by ann: broken cable"]
+    assert invoke(home, *mine).exit_code == 0 and daemon.stations.state(sid) == "drained"
+    # by hand, without a reason, it ends whatever there is
+    r = invoke(home, "lab", "requalify", "nrf-b", *lab)
+    assert r.exit_code == 0 and daemon.stations.state(sid) == "ready", r.output
+    daemon.drain("nrf-b", by="ansible", reason="updating pi")
+    assert invoke(home, *mine).exit_code == 0 and daemon.stations.state(sid) == "ready"
+
+
+def test_a_drain_during_a_requalify_keeps_the_station_out(daemon, monkeypatch):
+    sid = "fake-bench/nrf-b"
+    daemon.drain("nrf-b", by="ansible", reason="updating pi")
+    canary = daemon.health._canary
+
+    def drained_meanwhile(s, why):
+        daemon.drain("nrf-b", by="ann", reason="broken cable")
+        return canary(s, why)
+
+    monkeypatch.setattr(daemon.health, "_canary", drained_meanwhile)
+    daemon.requalify("nrf-b", drained_for="updating pi")
+    st = daemon.status()["stations"][sid]
+    assert st["state"] == "drained" and st["drains"] == ["drained by ann: broken cable"]
 
 
 def test_a_lease_without_heartbeats_is_revoked_and_returned(daemon, home):

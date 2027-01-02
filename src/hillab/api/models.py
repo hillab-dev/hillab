@@ -125,6 +125,12 @@ class RequalifyRequest(ByRequest):
     cycles: int | None = Field(
         None, ge=1, le=20, description="Canary cycles; the config's default if unset"
     )
+    drained_for: str | None = Field(
+        None,
+        max_length=500,
+        description="End only the drains asked for with this reason. If there are others, the "
+        "station stays drained and no canary runs",
+    )
 
 
 class DrainRequest(ByRequest):

@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from hillab.home import Config, HealthConfig
 from hillab.sched.health import HealthKeeper
+from hillab.sched.stations import StationInfo
 
 REPO = {"url": "https://a.example/x/fw"}
 
@@ -104,6 +105,7 @@ def test_a_station_is_never_requalified_without_a_canary():
 
         def __init__(self):
             self.events = []
+            self.info = {"lab/s1": StationInfo()}
 
         def set_state(self, sid, event, detail):
             self.events.append(event)

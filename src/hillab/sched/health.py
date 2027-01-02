@@ -16,7 +16,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from hillab.home import HealthConfig, Home
@@ -56,6 +56,7 @@ DEVICE_CODES = frozenset({"device_gone"})
 class RequalifyResult:
     ok: bool
     cycles: list[CanaryResult]
+    kept: list[str] = field(default_factory=list)  # others' drains: no canary ran, still drained
 
 
 class HealthKeeper:
@@ -147,8 +148,21 @@ class HealthKeeper:
         return res
 
     # ------------------------------------------------------------------ requalify
-    def requalify(self, sid: str, cycles: int | None = None) -> RequalifyResult:
-        """Every cycle must pass; the station returns to ``ready`` only then. Caller owns the station."""
+    def requalify(
+        self, sid: str, cycles: int | None = None, drained_for: str | None = None
+    ) -> RequalifyResult:
+        """Every cycle must pass; the station returns to ``ready`` only then. Caller owns the station.
+
+        It ends every drain request made before it began; one made meanwhile keeps the station
+        drained. ``drained_for``: it ends only those with this reason, and if there are others
+        it runs no canary, since somebody may be working on the board."""
+        drains = list(self.book.info[sid].drains)
+        if drained_for is not None:
+            own = [d for d in drains if d.partition(": ")[2] == drained_for]
+            others = [d for d in drains if d not in own]
+            if others or (not own and self.book.state(sid) == "drained"):
+                self.book.end_drains(sid, own)
+                return RequalifyResult(True, [], kept=others or ["drained for another reason"])
         n = cycles or self.config.requalify_cycles
         results = []
         for k in range(n):
@@ -160,6 +174,7 @@ class HealthKeeper:
         if not ok and results and results[-1].code in NO_VERDICT | DEVICE_CODES:
             return RequalifyResult(False, results)  # the link or cable, not the board: no verdict
         if ok:
+            self.book.end_drains(sid, drains)
             self.book.set_state(sid, "requalify_pass", f"{n} canary cycles passed")
         else:
             self.book.set_state(

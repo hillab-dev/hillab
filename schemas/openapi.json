@@ -4239,6 +4239,19 @@
             ],
             "description": "Canary cycles; the config's default if unset",
             "title": "Cycles"
+          },
+          "drained_for": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "End only the drains asked for with this reason. If there are others, the station stays drained and no canary runs",
+            "title": "Drained For"
           }
         },
         "title": "RequalifyRequest",

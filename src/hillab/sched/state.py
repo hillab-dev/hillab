@@ -74,6 +74,7 @@ class SchedState:
             "last_canary": info.last_canary,
             "canary_failures": info.canary_failures,
             "owner": info.owner,
+            "drains": json.dumps(drains) if (drains := getattr(info, "drains", None)) else None,
             "updated_at": iso(),
         }
         with self._lock, self.engine.begin() as c:
