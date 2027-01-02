@@ -301,7 +301,8 @@ evidence:
       power cycle. Both cores of an nRF5340 DK, through resets, a power cycle and a flash of the
       application core; after the flash, the network core's check failed once on missing characters,
       which pyserial alone loses too. An FRDM-IMX93's Linux port through two boots and a power cut, and
-      with its Cortex-M33 port, the M33 started from U-Boot, through a power cut. One console on an
+      with its Cortex-M33 port, the M33 started from U-Boot and then from Linux (booted after U-Boot's
+      `prepare_mcore`, without which Linux froze), each through a power cut. One console on an
       FRDM-MCXA153 and an ESP32-C3 DevKit. With the nRF52840 DK, a 0.24.3 client and a 0.24.3
       coordinator, which see the default console, and a 0.24.3 agent with its one console. An nRF54L15
       DK's two ports on a Windows agent, one of them silent, through a flash and resets. An nRF9160 DK
