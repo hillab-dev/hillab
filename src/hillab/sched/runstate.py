@@ -170,7 +170,7 @@ def sim_seed(provider: str) -> int | None:
 
 
 def partial_filters(f: Filters) -> bool:
-    return bool(f.tests or f.variants or f.kinds or f.targets or f.builds_only)
+    return bool(f.tests or f.variants or f.kinds or f.targets or f.builds_only or f.job)
 
 
 def describe_job(js: JobState) -> str:

@@ -27,6 +27,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   for the search of the board's RAM to end.
 - A console driver can have a `describe()` method for that line. See [writing
   drivers](https://hillab.run/docs/writing-drivers/#optional-methods).
+- `hil repro` reruns only the job you name, on its own target. For a test that runs on several targets
+  it used to rerun them all, and could compare the original with another target's job.
 
 ## 0.24.4 (the Zephyr SDK installs on a clean machine)
 

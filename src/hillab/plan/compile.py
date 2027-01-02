@@ -90,6 +90,7 @@ class Filters:
     kinds: list[str] | None = None
     targets: list[str] | None = None
     builds_only: bool = False
+    job: str | None = None  # one job, by its exact key (``hillab repro``); tests keep their builds
 
 
 def parse_selection(plan: Plan, run: list[str] | None) -> dict[str, list[str]]:
@@ -363,6 +364,14 @@ def compile_plan(
                 for dep in tests_jobs.get(need, []) + unplaceable.get(need, []):
                     jobs[key].depends_on.append(dep)
                     jobs[key].needs.append(dep)
+
+    # without an inventory a lab variant's key names no target: the engine refuses it anyway
+    if filters.job and (filters.job in jobs or inventory is not None):
+        only = jobs.get(filters.job)
+        if only is None:
+            raise CompileError(f"no job {filters.job} in the plan with this inventory")
+        keep = {only.key, *only.depends_on}
+        jobs = {k: j for k, j in jobs.items() if k in keep}
 
     narrowed = any((filters.tests, filters.variants, filters.kinds, filters.targets))
     if narrowed and not filters.builds_only:

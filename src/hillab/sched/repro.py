@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hillab.plan.compile import job_key
 from hillab.records.models import JobSummary, Provenance, RunRecord, TestRecord
 from hillab.records.writer import ResultsTree
 
@@ -29,6 +30,12 @@ def find_job(tree: ResultsTree, job_id: str) -> tuple[RunRecord, JobSummary]:
             if j.job_id == job_id:
                 return run, j
     raise ReproError(f"no job {job_id} in the results")
+
+
+def _names_target(job: JobSummary) -> bool:
+    """Whether the job's key says which target it ran on. A hardware job that was compiled
+    without one, or that no station could run, may have a key without it."""
+    return job.kind == "build" or job.key != job_key("test", job.test_id, job.variant)
 
 
 def request_body(
@@ -55,12 +62,11 @@ def request_body(
             f"(hillab approve {run.commit[:10]})"
         )
     if job.kind == "build":
-        filters: dict[str, Any] = {
-            "builds_only": True,
-            "targets": [job.target] if job.target else None,
-        }
+        filters: dict[str, Any] = {"builds_only": True}
     else:
         filters = {"tests": [job.test_id], "variants": [job.variant] if job.variant else None}
+    if _names_target(job):
+        filters["job"] = job.key  # not the test's other targets
     if station is None and not any_station and job.variant_kind == "hardware":
         station = job.station_id
     return {
@@ -267,11 +273,13 @@ def compare(
         (
             j
             for j in rerun.jobs
-            if j.kind == job.kind
-            and j.test_id == job.test_id
-            and j.build_id == job.build_id
-            and j.variant == job.variant
-            and (job.kind != "build" or j.target == job.target)
+            if j.key == job.key
+            or (
+                not _names_target(job)
+                and j.kind == job.kind
+                and j.test_id == job.test_id
+                and j.variant == job.variant
+            )
         ),
         None,
     )
