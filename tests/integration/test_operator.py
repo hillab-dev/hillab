@@ -135,6 +135,20 @@ def test_lease_through_the_daemon_runs_code_then_reflashes(daemon, home, tmp_pat
     assert status["stations"][sid]["state"] == "ready" and status["leases"] == []
 
 
+def test_status_shows_a_drain_that_waits_for_a_busy_station(daemon, home):
+    sid = "fake-bench/nrf-b"
+    lease = daemon.lease_start("nrf-b", by="me", seconds=300)
+    assert "drain_pending" not in daemon.status()["stations"][sid]
+    assert daemon.drain("nrf-b", by="ann", reason="broken cable")["pending"]
+    st = DaemonClient(home).get("/status")["stations"][sid]
+    assert st["state"] == "leased" and st["drain_pending"] == "drained by ann: broken cable"
+    line = next(ln for ln in invoke(home, "status").output.splitlines() if sid in ln)
+    assert "drain pending: drained by ann: broken cable" in line
+    daemon.lease_end(lease["lease_id"])
+    st = daemon.status()["stations"][sid]
+    assert st["state"] == "drained" and "drain_pending" not in st
+
+
 def test_a_lease_without_heartbeats_is_revoked_and_returned(daemon, home):
     res = daemon.lease_start("nrf-b", by="me", seconds=0.5)
     assert daemon.stations.state("fake-bench/nrf-b") == "leased"
