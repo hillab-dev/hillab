@@ -43,7 +43,7 @@ from hillab.station.drivers.base import (
     ExpectTimeout,
     FlashImage,
 )
-from hillab.station.handle import StationHandle
+from hillab.station.handle import Consoles, StationHandle, console_log
 from hillab.station.inventory import AgentRef, Device, Station
 from hillab.util.hosttime import HostTime, on_clock
 
@@ -430,6 +430,7 @@ class RemoteConsole(Console):
         log_path: Path | None,
         actions: ActionLog,
         driver: str = "console",
+        console: str | None = None,  # a named one (decision 0045); None: the device's default
     ):
         super().__init__(log_path=log_path, actions=actions)
         self._driver = driver
@@ -439,7 +440,8 @@ class RemoteConsole(Console):
         self._role = role
         self._ws: Any = None
         self._reader: threading.Thread | None = None
-        self.port = f"agent://{lease.client.ref.name}/{role}"  # never a local path
+        self._stream = role if console is None else f"{role}/{console}"
+        self.port = f"agent://{lease.client.ref.name}/{self._stream}"  # never a local path
         self._playout = Playout(self._deliver, PLAYOUT_S, lease.clock, lease.host)
         lease.on_lost.append(self._set_gone)
         # Silence since a command, judged on the agent's clock: output that left the board
@@ -453,7 +455,7 @@ class RemoteConsole(Console):
         from websockets.sync.client import connect, unix_connect
 
         client = self._lease.client
-        path = f"/leases/{self._lease.id}/streams/console/{self._role}"
+        path = f"/leases/{self._lease.id}/streams/console/{self._stream}"
         # through the station proxy the lease has no token of its own: the attempt's key
         headers = {"Authorization": f"Bearer {self._lease.token or client.ref.resolved_key()}"}
         try:
@@ -477,10 +479,10 @@ class RemoteConsole(Console):
             self._ws = self._stack.enter_context(ws)
         except Exception as e:
             raise AgentUnreachable(
-                f"console of {self._role} on agent {self._lease.client.ref.name}: {e}"
+                f"console of {self._stream} on agent {self._lease.client.ref.name}: {e}"
             ) from None
         self._reader = threading.Thread(
-            target=self._read, name=f"console-{self._role}", daemon=True
+            target=self._read, name=f"console-{self._stream}", daemon=True
         )
         self._reader.start()
 
@@ -543,7 +545,7 @@ class RemoteConsole(Console):
                     ) from None
                 raise
             raise AgentUnreachable(
-                f"no {e.pattern!r} on the console of {self._role} within {e.timeout:g}s while "
+                f"no {e.pattern!r} on the console of {self._stream} within {e.timeout:g}s while "
                 f"{trouble}"
             ) from e
 
@@ -721,11 +723,20 @@ class RemoteNode:
         self.boot = device.boot
         driver = device.power.driver if device.power else "none"
         self.power: Any = RemoteSlot(self, "power", driver)
-        self._console = (
-            RemoteConsole(lease, role, log_path, actions, device.console.driver)
-            if device.console and device.console.driver != "none"
-            else None
-        )
+        self._console: Any = None
+        self._others: dict[str, Any] = {}
+        self._console_name = "console"
+        for i, (name, cfg) in enumerate(device.named_consoles().items()):
+            if cfg.driver == "none":
+                continue
+            stream = name if i else None  # the default's address is every release's
+            con = RemoteConsole(
+                lease, role, console_log(log_path, stream), actions, cfg.driver, stream
+            )
+            if i:
+                self._others[name] = con
+            else:
+                self._console, self._console_name = con, name
         self._dut_id: str | None = None
         self._gpio = (
             RemoteSlot(self, "gpio", device.gpio.driver)
@@ -759,6 +770,11 @@ class RemoteNode:
     def has_console(self) -> bool:
         return self._console is not None
 
+    @property
+    def consoles(self) -> Consoles:
+        """Every console by name (``Node.consoles``)."""
+        return Consoles(self)
+
     def flash(self, image: FlashImage) -> None:
         from hillab.station.guard import guard
 
@@ -770,8 +786,8 @@ class RemoteNode:
         files = self._upload(
             FlashImage(image.artifact, flash_files(self.flash_driver, dict(image.files)))
         )
-        if self._console is not None and self._console.is_open:
-            self._console.mark()
+        for con in self.consoles.opened():
+            con.mark()
         with self.actions.track("agent:flash", "flash", image.artifact or ""):
             self._flash_call("flash", {"artifact": image.artifact, "files": files})
 
@@ -822,8 +838,8 @@ class RemoteNode:
             self._flash_call("erase")
 
     def reset(self) -> None:
-        if self._console is not None and self._console.is_open:
-            self._console.mark()
+        for con in self.consoles.opened():
+            con.mark()
         with self.actions.track("agent:flash", "reset"):
             self._flash_call("reset")
 
@@ -837,8 +853,8 @@ class RemoteNode:
         return self._dut_id
 
     def close(self) -> None:
-        if self._console is not None:
-            self._console.close()
+        for con in self.consoles.drivers().values():
+            con.close()
 
     def self_check(self) -> list[tuple[str, bool, str]]:
         return [tuple(c) for c in self._lease.call(f"nodes/{self.role}/self_check")]  # type: ignore[misc]
@@ -897,8 +913,8 @@ def open_remote_station(
     if open_consoles:
         try:
             for n in nodes.values():
-                if n.has_console:
-                    n.console.open()
+                for name in n.consoles:
+                    n.consoles[name].open()
         except Exception:
             handle.close()
             raise

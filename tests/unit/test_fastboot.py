@@ -171,5 +171,5 @@ def test_a_console_with_its_own_power_is_kept_through_a_power_cycle():
     board = FakeBoard()
     board.power.powers_console = False  # type: ignore[attr-defined]
     node = node_with(board, FakeUuu(board))
-    assert node.power._console() is None
+    assert node.power._affected() == []
     assert check_power_wiring(node) is None

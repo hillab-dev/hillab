@@ -65,6 +65,8 @@ def start(
         by=by,
         via_proxy=via_proxy,
     )
+    from hillab.remote.protocol import consoles_apart
+
     return {
         "lease_id": lid,
         "station": taken.sid,
@@ -73,7 +75,9 @@ def start(
         "token": token,
         # where the holder drives it from, and what it is (roles, drivers by name)
         "proxy": f"/leases/{lid}/stations/{taken.sid.replace('/', '~')}",
-        "station_config": _station_view(taken.station),
+        "station_config": (config := _station_view(taken.station)),
+        # its named consoles, apart from it for a holder of an earlier release
+        "consoles": consoles_apart(config),
         # False: the coordinator serves it itself, and only its own host can drive it
         "agent": taken.station.agent is not None,
     }
@@ -90,6 +94,11 @@ def _station_view(st: Any) -> dict[str, Any]:
         for slot in DEVICE_SLOTS:
             if isinstance(dev.get(slot), dict):
                 dev[slot] = {"driver": dev[slot].get("driver")}
+        if dev.get("consoles"):
+            dev["consoles"] = {
+                name: {"driver": c.get("driver"), "default": c.get("default", False)}
+                for name, c in dev["consoles"].items()
+            }
     d["instruments"] = [
         {k: v for k, v in i.items() if k in ("id", "kind", "driver", "wired_to")}
         for i in d.get("instruments", [])

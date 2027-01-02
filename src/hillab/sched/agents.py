@@ -187,8 +187,16 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
     )
 
     assert dm.inventory is not None
-    from hillab.remote.protocol import PROTOCOL_VERSION
+    from hillab.remote.protocol import PROTOCOL_VERSION, consoles_back
 
+    if named := body.get("consoles"):
+        stations_of = body.get("stations") or []
+        body = {
+            **body,
+            "stations": [
+                consoles_back(s, named.get(f"{s.get('lab')}/{s['id']}")) for s in stations_of
+            ],
+        }
     if int(body.get("protocol") or 1) != PROTOCOL_VERSION:
         raise ValueError(
             f"agent {body['name']} speaks protocol {body.get('protocol')}, this daemon "

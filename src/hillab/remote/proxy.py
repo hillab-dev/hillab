@@ -357,7 +357,17 @@ def add_station_proxy(
                 await ws.close()
 
     @app.websocket(prefix + "/leases/{lease_id}/streams/console/{role}")
-    async def console(ws: WebSocket, attempt: str, station: str, lease_id: str, role: str) -> None:
+    @app.websocket(prefix + "/leases/{lease_id}/streams/console/{role}/{name}")
+    async def console(
+        ws: WebSocket,
+        attempt: str,
+        station: str,
+        lease_id: str,
+        role: str,
+        name: str | None = None,
+    ) -> None:
+        from urllib.parse import quote
+
         from websockets.asyncio.client import connect
 
         try:
@@ -369,7 +379,8 @@ def add_station_proxy(
         url = st.agent.url.rstrip("/").replace("http", "ws", 1)
         try:
             upstream = await connect(
-                f"{url}/leases/{lease_id}/streams/console/{role}",
+                f"{url}/leases/{lease_id}/streams/console/{role}"
+                + (f"/{quote(name, safe='')}" if name is not None else ""),
                 additional_headers={"Authorization": f"Bearer {token}"},
                 open_timeout=15,
                 max_size=None,
@@ -377,7 +388,7 @@ def add_station_proxy(
         except Exception as e:
             await ws.close(code=4502, reason=f"agent {st.agent.name}: {e}"[:120])
             return
-        did = {"role": role, "action": "console"}
+        did = {"role": role, "action": "console", **({"console": name} if name else {})}
         await asyncio.to_thread(_audit, grant, st.qualified_id, did, True)
         await ws.accept()
         loop = asyncio.get_running_loop()

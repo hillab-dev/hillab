@@ -103,7 +103,7 @@ class Board:
         self._lock = threading.RLock()  # one operation at a time
         self._handle: Any = None
         self._station: Any = None
-        self._outputs: dict[str, Output] = {}
+        self._outputs: dict[tuple[str, str], Output] = {}  # by role and console
 
     # ------------------------------------------------------------------ the station
     def _open(self) -> Any:
@@ -173,10 +173,10 @@ class Board:
                 f"{self.station_id} has no device with role {role!r} (it has: {roles})"
             ) from None
 
-    def _listen(self, node: Any, role: str) -> Output:
-        out = self._outputs.setdefault(role, Output())
+    def _listen(self, node: Any, role: str, name: str) -> Output:
+        out = self._outputs.setdefault((role, name), Output())
         if not out.listening:
-            console = node.console
+            console = node.consoles[name]
             out.gone = None  # it's back; subscribe says if not
             before = console.subscribe(out.tap)
             if before:
@@ -187,9 +187,9 @@ class Board:
     def _do(self, role: str, action: Callable[[Any], None]) -> None:
         with self._lock:
             node = self._node(role)
-            if node.has_console:
+            for name in node.consoles:
                 with contextlib.suppress(DriverError):  # a board that's off may have no port
-                    self._listen(node, role)
+                    self._listen(node, role, name)
             try:
                 action(node)
             except DriverError as e:
@@ -206,29 +206,32 @@ class Board:
         self._do(role, lambda node: getattr(node.power, action)())
         return {"station": self.station_id, "role": role, "done": f"power {action}"}
 
-    def _console(self, role: str) -> tuple[Any, Output]:
+    def _console(self, role: str, name: str | None) -> tuple[Any, Output]:
         node = self._node(role)
         if not node.has_console:
             raise BoardError(f"{self.station_id} {role} has no console")
         try:
-            return node.console, self._listen(node, role)
+            name = name or next(iter(node.consoles))  # the default comes first
+            return node.consoles[name], self._listen(node, role, name)
         except DriverError as e:
             raise BoardError(_said(e)) from e
 
-    def read(self, role: str, until: str | None, seconds: float, limit: int) -> dict[str, Any]:
+    def read(
+        self, role: str, name: str | None, until: str | None, seconds: float, limit: int
+    ) -> dict[str, Any]:
         with self._lock:
-            _, out = self._console(role)
+            _, out = self._console(role, name)
         # not under the lock: something else may send or reset meanwhile
         got = out.read(
             until, max(0.0, min(seconds, READ_MAX_S)), max(1, min(limit, READ_MAX_CHARS))
         )
         return {"station": self.station_id, "role": role, **got}
 
-    def send(self, role: str, text: str) -> dict[str, Any]:
+    def send(self, role: str, name: str | None, text: str) -> dict[str, Any]:
         if len(text) > SEND_MAX_CHARS:
             raise BoardError(f"at most {SEND_MAX_CHARS} characters at a time")
         with self._lock:
-            console, _ = self._console(role)
+            console, _ = self._console(role, name)
             try:
                 console.send(text)
             except DriverError as e:

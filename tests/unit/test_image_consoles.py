@@ -42,7 +42,7 @@ def test_a_sysbuild_has_rtt_when_its_app_does(tmp_path):
 
 
 def _cand(name, console):
-    dev = SimpleNamespace(console=SimpleNamespace(driver=console) if console else None)
+    dev = SimpleNamespace(default_console=SimpleNamespace(driver=console) if console else None)
     return SimpleNamespace(station=SimpleNamespace(qualified_id=name), device=dev)
 
 

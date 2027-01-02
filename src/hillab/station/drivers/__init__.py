@@ -19,17 +19,12 @@ def experimental_drivers(station: Station) -> list[str]:
             return None
         return getattr(cls, "experimental_because", "not yet proven on the reference bench")
 
-    from hillab.station.drivers.slots import DEVICE_SLOTS
-
     out = []
     for d in station.devices:
-        for kind in DEVICE_SLOTS:
-            cfg = getattr(d, kind)
-            if cfg is None:
-                continue
+        for where, kind, cfg in d.drivers():
             reason = why(kind, cfg.driver)
             if reason is not None:
-                out.append(f"{d.role}.{kind}: {cfg.driver} is experimental ({reason})")
+                out.append(f"{d.role}.{where}: {cfg.driver} is experimental ({reason})")
     for inst in station.instruments:
         reason = why(inst.kind, inst.driver)
         if reason is not None:
@@ -111,14 +106,10 @@ def station_requirements(station: Station) -> list[Any]:
         requires = getattr(registry.lookup(kind, driver), "requires", None)
         return out + (requires(settings) if requires is not None else [])
 
-    from hillab.station.drivers.slots import DEVICE_SLOTS
-
     out: list[Any] = []
     for d in station.devices:
-        for kind in DEVICE_SLOTS:
-            cfg = getattr(d, kind)
-            if cfg is not None:
-                out += of(kind, cfg.driver, dict(cfg.settings), f"{d.role}.{kind}")
+        for where, kind, cfg in d.drivers():
+            out += of(kind, cfg.driver, dict(cfg.settings), f"{d.role}.{where}")
     for inst in station.instruments:
         out += of(inst.kind, inst.driver, dict(inst.model_extra or {}), f"instrument {inst.id}")
     return list(dict.fromkeys(out))  # Requirement is frozen: duplicates go

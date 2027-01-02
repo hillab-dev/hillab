@@ -179,6 +179,10 @@ def lab_flash(
 def lab_console(
     station: StationArg,
     role: RoleOpt = "dut",
+    name: Annotated[
+        str | None,
+        typer.Option("--name", help="Which of the device's `consoles` (default: its default)."),
+    ] = None,
     log: Annotated[
         Path | None, typer.Option("--log", help="Keep a copy of the output in this file.")
     ] = None,
@@ -200,10 +204,14 @@ def lab_console(
             typer.echo(f"{h.id} {role} has no console", err=True)
             raise typer.Exit(1)
         try:
-            console = node.console.open()
+            console = node.console if name is None else node.consoles[name]
         except DriverError as e:
             raise _fail(e) from e
-        typer.echo(f"[{role}: {described(console)}]", err=True)
+        shown = role if name is None else f"{role} {name}"
+        names = list(node.consoles) if name is None else []
+        typer.echo(f"[{shown}: {described(console)}]", err=True)
+        if len(names) > 1:
+            typer.echo(f"[its consoles: {', '.join(names)}; --name picks one]", err=True)
         copy = log.expanduser().open("a", encoding="utf-8") if log else None
         try:
             _attach(console, copy)

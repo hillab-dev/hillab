@@ -272,10 +272,10 @@ def lab_show(
     typer.echo("  labels: " + " ".join(f"{k}={v}" for k, v in st.labels.items()))
     for d in st.devices:
         typer.echo(f"  device {d.role}: {d.target}  serial={d.serial}")
-        for cap in ("flash", "console", "power"):
-            cfg = getattr(d, cap)
-            if cfg is not None:
-                typer.echo(f"    {cap}: {cfg.driver} {cfg.settings}")
+        for where, cap, cfg in d.drivers():
+            if cap in ("flash", "console", "power"):
+                mark = " (default)" if getattr(cfg, "default", False) else ""
+                typer.echo(f"    {where}: {cfg.driver} {cfg.settings}{mark}")
     for inst in st.instruments:
         typer.echo(f"  instrument {inst.id}: {inst.kind} via {inst.driver}")
     if st.canary:
@@ -868,6 +868,7 @@ def _leased(
             "agent": res.get("agent", True),
             "shell": shell,
             "station_config": res.get("station_config", {}),
+            "consoles": res.get("consoles", {}),
             "until": time.time() + seconds,
         }
         if record:

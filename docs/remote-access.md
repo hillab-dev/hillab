@@ -76,6 +76,8 @@ hil lab console frdm-imx93 --log console.txt
   so a Linux board's write is checked block by block. A Linux board flashed through its recovery
   Linux stays in recovery until you run `lab reset` (or `lab power ... cycle`), which boots the
   new image.
+- `--name NAME` picks one of a device's [several consoles](inventory-format.md#several-consoles) for
+  `lab console` (default: the device's default console).
 - `lab console` is interactive: what you type goes to the board, and Ctrl-] leaves. Without a
   terminal it sends its standard input, so `echo help | hil lab console frdm-imx93` works
   in a script. It first says what it opened, such as the port and its baud rate, and on an RTT
