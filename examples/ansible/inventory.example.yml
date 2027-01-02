@@ -14,7 +14,7 @@ all:
           # hillab_agent_env:                                   # the agent's environment
           #   PLUG_PASSWORD: "{{ vault_plug_password }}"
       vars:
-        hillab_version: "0.25.0"                   # the same version as the coordinator
+        hillab_version: "0.26.0"                   # the same version as the coordinator
         hillab_coordinator_url: http://192.0.2.10:8470
         # An agent-scope token for each host: `hil token create bench1 --scope agent`.
         # Keep them in a file encrypted with ansible-vault, keyed by host name.
