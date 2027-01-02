@@ -27,6 +27,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   for the search of the board's RAM to end.
 - A console driver can have a `describe()` method for that line. See [writing
   drivers](https://hillab.run/docs/writing-drivers/#optional-methods).
+- `hil status` shows a busy station that will drain when its job or lease ends, with who asked and why
+  (`drain pending`; `drain_pending` in the JSON). The example `maintain.yml` leaves such a station
+  drained. It used to put it back in use.
 
 ## 0.24.4 (the Zephyr SDK installs on a clean machine)
 

@@ -383,6 +383,8 @@ class Daemon:
                     "state": i.state,
                     "health": round(i.health, 3),
                     "owner": i.owner,
+                    # asked to drain, and waiting for its job or lease to end: by whom, and why
+                    **({"drain_pending": i.drain_pending} if i.drain_pending is not None else {}),
                     # behind quarantined or drained equipment: no jobs, whatever its state
                     **({"held": why} if (why := self.stations.held(sid)) is not None else {}),
                 }

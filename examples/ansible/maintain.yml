@@ -4,9 +4,9 @@
 #
 #   ansible-playbook -i inventory.yml maintain.yml --ask-become-pass --ask-vault-pass
 #
-# Stations somebody else had already drained stay drained, but not one whose drain is still waiting
-# for its job. If a step fails, the play stops and this host's stations stay drained, except those
-# whose canary passed: fix the host, then run `hil lab requalify <station>` for each.
+# Stations somebody else had already drained stay drained, and so do those they asked to drain that
+# are still busy. If a step fails, the play stops and this host's stations stay drained, except
+# those whose canary passed: fix the host, then run `hil lab requalify <station>` for each.
 - name: Update bench hosts
   hosts: bench
   serial: 1
@@ -29,10 +29,14 @@
 
     - name: List the stations to drain
       ansible.builtin.set_fact:
+        hillab_stations: "{{ status.agents[inventory_hostname].stations }}"
+        # not those somebody else drained, or asked to drain once their job ends
         hillab_drain: >-
           {{ status.agents[inventory_hostname].stations
              | reject('in', status.stations | dict2items
                       | selectattr('value.state', 'equalto', 'drained') | map(attribute='key'))
+             | reject('in', status.stations | dict2items
+                      | selectattr('value.drain_pending', 'defined') | map(attribute='key'))
              | list }}
       vars:
         status: "{{ (hillab_status.stdout | from_json).data }}"
@@ -50,7 +54,7 @@
       changed_when: false
       until: >-
         (hillab_drained.stdout | from_json).data.stations | dict2items
-        | selectattr('key', 'in', hillab_drain)
+        | selectattr('key', 'in', hillab_stations)
         | rejectattr('value.state', 'equalto', 'drained') | list | length == 0
       delay: 10
       retries: "{{ hillab_drain_minutes * 6 }}"

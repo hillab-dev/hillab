@@ -262,6 +262,7 @@ def status(
         typer.echo(
             f"  station {sid:<28} {st['state']:<11} health {st['health']:.2f}"
             + (f"  owner {st['owner']}" if st.get("owner") else "")
+            + (f"  drain pending: {st['drain_pending']}" if st.get("drain_pending") else "")
             + (f"  on hold: {held[sid]}" if sid in held else "")
         )
     # shared equipment that isn't ready (decision 0039), with the stations behind it
